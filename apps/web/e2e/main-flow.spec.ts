@@ -29,7 +29,10 @@ async function state(page: Page) {
               battle: unknown
               ui: { modal: string | null; floorMsg: string | null }
               flags: Record<string, unknown>
-              tileOverrides: Record<string, Record<string, { hidden?: boolean }>>
+              tileOverrides: Record<
+                string,
+                Record<string, { hidden?: boolean; map?: number | string | null }>
+              >
             }
           }
         }
@@ -485,4 +488,100 @@ test('teleport wand survives a round trip and cannot leave a sealed floor', asyn
   await expect.poll(async () => (await state(page))?.floorMsg).toBe('当前楼层禁止传送离开')
   expect((await state(page))?.floorId).toBe('MT10')
   await expect(wand).toBeVisible()
+})
+
+async function lateFloorFixture(
+  page: Page,
+  floor: string,
+  x: number,
+  y: number,
+  sealFixture = false
+) {
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(
+    ({ floor, x, y, sealFixture }) => {
+      const key = 'modern-mota-save-0'
+      const raw = localStorage.getItem(key)
+      if (!raw) throw new Error('Missing fresh save fixture')
+      const save = JSON.parse(raw)
+      save.floorId = save.data.floorId = floor
+      save.data.position = { x, y }
+      Object.assign(save.data.hero, { hp: 100000, atk: 100000, def: 100000 })
+      save.data.hero.keys.greenKey = 1
+      if (sealFixture) {
+        save.data.flags.黑暗地带谜题 = 5
+        save.data.hero.items.push('bomb')
+        save.data.values['item:bomb'] = 1
+        save.data.collectedTiles.Dark2 = ['2,8']
+      }
+      localStorage.setItem(key, JSON.stringify(save))
+    },
+    { floor, x, y, sealFixture }
+  )
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe(floor)
+}
+
+async function closeLateBossDialogue(page: Page) {
+  await expect.poll(async () => Boolean((await state(page))?.modal)).toBe(true)
+  for (let i = 0; i < 24; i++) {
+    const snapshot = await state(page)
+    if (!snapshot?.modal) return
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(190)
+  }
+  await expect.poll(async () => (await state(page))?.modal).toBeNull()
+}
+
+test('MT20 boss flag opens the route to MT21', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'MT20', 7, 3)
+  await page.keyboard.press('ArrowDown')
+  await closeLateBossDialogue(page)
+  await expect.poll(async () => (await state(page))?.flags['20F打开']).toBe(1)
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('ArrowUp')
+    await page.waitForTimeout(190)
+  }
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT21')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 0 })
+})
+
+test('Dark1 portal only takes the hero to Dark2 after the scripted fight', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'Dark1', 7, 6)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 5 })
+  expect((await state(page))?.floorId).toBe('Dark1')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await page.waitForTimeout(185)
+  await page.keyboard.press('ArrowDown')
+  await closeLateBossDialogue(page)
+  await expect
+    .poll(async () => (await state(page))?.tileOverrides.Dark1?.['7,5']?.hidden)
+    .toBe(false)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await page.waitForTimeout(185)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.floorId).toBe('Dark2')
+})
+
+test('Dark2 opens the last seal immediately after the sixth bomb target', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'Dark2', 2, 8, true)
+  await page.getByRole('button', { name: '打开勇者行囊' }).click()
+  await page.locator('button[data-item-id="bomb"]').click()
+  await expect.poll(async () => (await state(page))?.flags.黑暗地带谜题).toBe(6)
+  await expect.poll(async () => (await state(page))?.modal).toContain('黑暗大晶石的封印')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await state(page))?.tileOverrides.Dark2?.['7,6']?.map).toBe(0)
 })

@@ -51,6 +51,13 @@ describe('expression evaluator', () => {
     expect(evaluate('coins')).toBe(50)
   })
 
+  it('reads digit-prefixed stage flags without rewriting quoted values', () => {
+    dispatch({ type: 'SET_FLAG', name: '20F打开', value: 1 })
+    expect(evaluate('(flag:20F打开===1)')).toBe(true)
+    expect(evaluate('flag:20F打开===0')).toBe(false)
+    expect(evaluate('"flag:20F打开"')).toBe('flag:20F打开')
+  })
+
   it('evaluates complex conditions', () => {
     dispatch({ type: 'SET_HERO', hero: { atk: 50 } })
     expect(evaluate('atk > 30')).toBe(true)

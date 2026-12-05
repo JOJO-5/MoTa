@@ -66,15 +66,23 @@ type JsepNode = {
 
 function preprocessExpression(expression: string): string {
   // Convert mota-js flag/status prefixes to member expressions.
-  // flag:name -> flags.name
-  // status:name -> status.name (resolved in context if available)
+  // Use bracket notation so names like flag:20F打开 are still valid members.
   return expression
     .replace(/!==/g, '!=')
     .replace(/===/g, '==')
-    .replace(/flag:([A-Za-z0-9_\u4e00-\u9fff]+)/g, 'flags.$1')
-    .replace(/switch:([A-Za-z0-9_\u4e00-\u9fff]+)/g, 'flags.$1')
-    .replace(/status:([A-Za-z0-9_\u4e00-\u9fff]+)/g, 'status.$1')
-    .replace(/item:([A-Za-z0-9_\u4e00-\u9fff]+)/g, 'items.$1')
+    .replace(
+      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(flag|switch|status|item):([A-Za-z0-9_\u4e00-\u9fff]+)/g,
+      (match, namespace: string | undefined, name: string | undefined) => {
+        if (!namespace || !name) return match
+        const object =
+          namespace === 'flag' || namespace === 'switch'
+            ? 'flags'
+            : namespace === 'item'
+              ? 'items'
+              : 'status'
+        return `${object}[${JSON.stringify(name)}]`
+      }
+    )
 }
 
 export function evaluate(expression: string): number | boolean | string | null {
@@ -137,8 +145,13 @@ export function evaluate(expression: string): number | boolean | string | null {
       case 'MemberExpression': {
         const object = evalNode(node.object as JsepNode) as Record<string, unknown> | null
         const propertyNode = node.property as JsepNode
-        const property = propertyNode.name as string
-        if (object && typeof object === 'object' && property in object) {
+        const property = node.computed ? evalNode(propertyNode) : propertyNode.name
+        if (
+          typeof property === 'string' &&
+          object &&
+          typeof object === 'object' &&
+          Object.prototype.hasOwnProperty.call(object, property)
+        ) {
           return object[property]
         }
         return null

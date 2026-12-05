@@ -88,6 +88,19 @@ function createStore() {
               const key = `${action.x},${action.y}`
               floorOverrides[key] = { ...(floorOverrides[key] ?? {}), ...action.override }
               s.state.tileOverrides[action.floorId] = floorOverrides
+              // A newly placed block replaces any consumed item or defeated enemy at this cell.
+              const map = action.override.map
+              const collected = s.state.collectedTiles[action.floorId]
+              if (
+                collected?.includes(key) &&
+                map != null &&
+                map !== 0 &&
+                map !== '0' &&
+                map !== 'null' &&
+                !floorOverrides[key].hidden
+              ) {
+                s.state.collectedTiles[action.floorId] = collected.filter((tile) => tile !== key)
+              }
               break
             }
             case 'CLEAR_TILE_OVERRIDE': {
