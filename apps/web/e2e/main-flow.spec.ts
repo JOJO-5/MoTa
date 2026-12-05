@@ -578,8 +578,12 @@ test('Dark2 opens the last seal immediately after the sixth bomb target', async 
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium')
   await lateFloorFixture(page, 'Dark2', 2, 8, true)
-  await page.getByRole('button', { name: '打开勇者行囊' }).click()
-  await page.locator('button[data-item-id="bomb"]').click()
+  // The desktop inventory is visible without the compact-layout toggle.
+  const toggle = page.getByRole('button', { name: '打开勇者行囊' })
+  if (await toggle.isVisible()) await toggle.click()
+  const bomb = page.locator('button[data-item-id="bomb"]')
+  await expect(bomb).toBeVisible()
+  await bomb.click()
   await expect.poll(async () => (await state(page))?.flags.黑暗地带谜题).toBe(6)
   await expect.poll(async () => (await state(page))?.modal).toContain('黑暗大晶石的封印')
   await page.keyboard.press('Enter')
