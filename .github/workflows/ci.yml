@@ -83,7 +83,8 @@ jobs:
           path: 'apps/web/dist'
 
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.52 does not support the Ubuntu 26.04 hosted image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     needs: [build]
 

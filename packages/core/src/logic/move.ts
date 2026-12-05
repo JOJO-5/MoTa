@@ -36,7 +36,7 @@ const BLOCKING_TERRAIN_IDS = new Set([
  * - Any tile with `canPass: true` is passable (e.g. stairs mapped as tileset tiles).
  * - Tileset ids (>= 10000) are blocking by default (used for walls), unless canPass.
  * - Any tile with `doorInfo` is a wall/door and blocks.
- * - Specific terrain ids known to be walls block.
+ * - Legacy 星空 (star) tiles and specific wall terrains block.
  * - Everything else (items, enemies, npcs, autotiles, stairs) is passable.
  */
 export function isBlocked(
@@ -52,6 +52,8 @@ export function isBlocked(
   if (!entry) return false
 
   if (entry.doorInfo != null) return true
+  // The original map engine blocks 星空 unless canPass is explicitly true.
+  if (entry.id === 'star') return true
   if (entry.cls === 'terrains' && BLOCKING_TERRAIN_IDS.has(entry.id)) return true
 
   return false

@@ -154,9 +154,15 @@ describe('tile-interactions', () => {
     const result = battleEnemy('dragon', ENEMIES)
 
     expect(result?.consumed).toBe(false)
-    expect(result?.message).toContain('你打不过')
-    expect(result?.message).toContain('当前 HP 1000')
+    expect(result?.message).toContain('无法造成有效伤害')
     expect(gameStore.getState().state.hero.hp).toBe(1000)
+  })
+
+  it('still quotes the predicted loss when an enemy can be damaged but the hero lacks HP', () => {
+    dispatch({ type: 'SET_HERO', hero: { hp: 1 } })
+    const result = battleEnemy('wolf', ENEMIES)
+    expect(result?.consumed).toBe(false)
+    expect(result?.message).toContain('预计受到 60 伤害')
   })
 
   it('applies poison after a victorious poison battle', () => {

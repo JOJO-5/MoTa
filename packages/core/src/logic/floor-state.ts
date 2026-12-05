@@ -49,8 +49,11 @@ export function getRuntimeMap(
   state: GameState,
   maps: Record<string, TileMapInfo> | undefined | null = null
 ): number[][] {
-  return getRuntimeLayer(floorId, 'map', base, state).map((row) =>
-    row.map((value) => resolveRuntimeTileValue(value, maps))
+  // Consumed tiles are already hidden by the renderer and ignored on interaction.
+  // Remove them from the gameplay map too so hazards and targeting see the same floor.
+  const collected = new Set(state.collectedTiles[floorId] ?? [])
+  return getRuntimeLayer(floorId, 'map', base, state).map((row, y) =>
+    row.map((value, x) => (collected.has(`${x},${y}`) ? 0 : resolveRuntimeTileValue(value, maps)))
   )
 }
 

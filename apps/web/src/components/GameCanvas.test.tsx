@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { dispatch, gameStore } from '@modern-mota/core'
 import { GameCanvas } from './GameCanvas'
 
@@ -18,9 +18,29 @@ vi.mock('@modern-mota/render', () => ({
 
 afterEach(() => {
   cleanup()
-  saveGame.mockClear()
+  vi.restoreAllMocks()
+  saveGame.mockReset().mockReturnValue(true)
   vi.useRealTimers()
   delete (window as unknown as { __gameScene?: unknown }).__gameScene
+})
+
+beforeEach(() => {
+  dispatch({ type: 'RESET' })
+  // jsdom doesn't implement the top layer; Chromium E2E covers native dialog behavior.
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false
+      },
+    },
+  })
 })
 
 describe('GameCanvas', () => {
@@ -68,5 +88,50 @@ describe('GameCanvas', () => {
     fireEvent.pointerUp(right, { pointerId: 1 })
     vi.advanceTimersByTime(500)
     expect(tryMove).toHaveBeenCalledTimes(4)
+  })
+
+  it('warns about unsaved movement and stays in the game if cancelled', () => {
+    const back = vi.fn()
+    render(<GameCanvas onBackToMenu={back} onRestart={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '保存游戏' }))
+    act(() => dispatch({ type: 'SET_POSITION', position: { x: 7, y: 6 } }))
+    fireEvent.click(screen.getByRole('button', { name: '返回主菜单' }))
+
+    expect(screen.getByRole('dialog', { name: '有未保存的进度' })).toBeVisible()
+    expect(back).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '继续游戏' }))
+
+    expect(screen.queryByRole('dialog', { name: '有未保存的进度' })).toBeNull()
+    expect(gameStore.getState().state.position).toEqual({ x: 7, y: 6 })
+    expect(back).not.toHaveBeenCalled()
+  })
+
+  it('only leaves via save and return after successfully saving', () => {
+    const back = vi.fn()
+    render(<GameCanvas onBackToMenu={back} onRestart={vi.fn()} />)
+    act(() => dispatch({ type: 'SET_HERO', hero: { money: 10 } }))
+    fireEvent.click(screen.getByRole('button', { name: '返回主菜单' }))
+    saveGame.mockReturnValueOnce(false)
+    const saveAndBack = screen.getByRole('button', { name: '保存并返回' })
+    fireEvent.click(saveAndBack)
+    expect(screen.getByRole('alert')).toHaveTextContent('没有保存成功')
+    expect(back).not.toHaveBeenCalled()
+    fireEvent.click(saveAndBack)
+    expect(saveGame).toHaveBeenLastCalledWith(0, gameStore.getState().state)
+    expect(back).toHaveBeenCalledOnce()
+  })
+
+  it('discards only when asked and leaves with no prompt if already saved', () => {
+    const back = vi.fn()
+    render(<GameCanvas onBackToMenu={back} onRestart={vi.fn()} />)
+    act(() => dispatch({ type: 'SET_POSITION', position: { x: 7, y: 6 } }))
+    fireEvent.click(screen.getByRole('button', { name: '返回主菜单' }))
+    fireEvent.click(screen.getByRole('button', { name: '不保存返回' }))
+    expect(saveGame).not.toHaveBeenCalled()
+    expect(back).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: '保存游戏' }))
+    fireEvent.click(screen.getByRole('button', { name: '返回主菜单' }))
+    expect(back).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('dialog', { name: '有未保存的进度' })).toBeNull()
   })
 })

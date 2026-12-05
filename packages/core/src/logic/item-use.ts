@@ -21,7 +21,7 @@ export interface ItemUseContext {
   enemys?: Record<string, ItemEnemyEntry>
   items?: Record<string, ItemDefinition>
   floorIds?: string[]
-  floors?: Record<string, { map: RuntimeTileValue[][] }>
+  floors?: Record<string, { map: RuntimeTileValue[][]; canFlyFrom?: boolean; canFlyTo?: boolean }>
   targetFloorId?: string
 }
 
@@ -160,6 +160,17 @@ function canBreakWithSpecialPickaxe(context: ItemUseContext, position: Position)
   const specialFloor = floorId === 'MT10' || floorId === 'MT26' || /^MT(?:1[1-9]|20)$/.test(floorId)
   if (!specialFloor) return false
   return entry.id === 'star' || entry.cls === 'tileset'
+}
+
+export function getFlyDestinations({
+  state,
+  floors,
+  floorIds,
+}: Pick<ItemUseContext, 'state' | 'floors' | 'floorIds'>): string[] {
+  if (!floors?.[state.floorId]?.canFlyFrom || !floorIds?.includes(state.floorId)) return []
+  return floorIds.filter(
+    (id) => id !== state.floorId && floors[id]?.canFlyTo && state.visitedFloors.includes(id)
+  )
 }
 
 export function resolveItemUse(itemId: string, context: ItemUseContext): ItemUseResult {
@@ -336,22 +347,21 @@ export function resolveItemUse(itemId: string, context: ItemUseContext): ItemUse
   }
 
   if (itemId === 'fly') {
-    const targetFloorId = context.targetFloorId
-    const currentIndex = context.floorIds?.indexOf(context.state.floorId) ?? -1
-    if (
-      !targetFloorId ||
-      targetFloorId === context.state.floorId ||
-      currentIndex < 0 ||
-      !context.floorIds?.includes(targetFloorId) ||
-      !context.floors?.[targetFloorId]
-    ) {
-      return { ok: false, consume: false, message: '请选择已经探索过的其他楼层' }
+    if (!context.floors?.[context.state.floorId]?.canFlyFrom) {
+      return { ok: false, consume: false, message: '当前楼层禁止传送离开' }
     }
+    const targetFloorId = context.targetFloorId
+    if (!targetFloorId || !getFlyDestinations(context).includes(targetFloorId)) {
+      return { ok: false, consume: false, message: '请选择已经探索过且可传送的其他楼层' }
+    }
+    const floorIds = context.floorIds ?? []
+    const direction =
+      floorIds.indexOf(targetFloorId) > floorIds.indexOf(context.state.floorId) ? 'up' : 'down'
     return {
       ok: true,
-      consume: true,
+      consume: false,
       message: `${itemName(context, itemId)}使用成功`,
-      effect: { type: 'change-floor', floorId: targetFloorId },
+      effect: { type: 'change-floor', floorId: targetFloorId, direction },
     }
   }
 

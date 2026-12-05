@@ -18,10 +18,11 @@ import {
   findPath,
   previewBattle,
   resolveItemUse,
+  getFlyDestinations,
   type Direction,
 } from '@modern-mota/core'
 import { GameLoop } from './game-loop.js'
-import { getStairPoints, resolveStairLanding } from './floor-transition.js'
+import { getActiveFloorLinks, getStairPoints, resolveStairLanding } from './floor-transition.js'
 import { formatKeyRequirement } from './ui/keys.js'
 import { TILE_SIZE } from './constants.js'
 import { buildRoutePoints } from './path-visual.js'
@@ -153,6 +154,7 @@ export class GameScene extends Phaser.Scene {
 
     const runtimeFloor = {
       ...this.currentFloor,
+      changeFloor: this.getActiveFloorLinks(this.currentFloor),
       map: getRuntimeMap(
         this.currentFloor.floorId,
         this.currentFloor.map,
@@ -188,6 +190,7 @@ export class GameScene extends Phaser.Scene {
     const maps = towerData?.maps ?? {}
     const runtimeFloor = {
       ...this.currentFloor,
+      changeFloor: this.getActiveFloorLinks(this.currentFloor),
       map: getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps),
     }
     const targetTile = runtimeFloor.map[y]?.[x]
@@ -409,6 +412,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private getActiveFloorLinks(floor: Floor) {
+    const { state } = gameStore.getState()
+    return getActiveFloorLinks(floor.changeFloor, floor.events, state.tileOverrides[floor.floorId])
+  }
+
   private triggerEventsAtHero(previousPosition?: { x: number; y: number }) {
     if (!this.currentFloor) return
     const { state } = gameStore.getState()
@@ -423,9 +431,7 @@ export class GameScene extends Phaser.Scene {
     } | null
 
     // Trigger changeFloor (stairs) — resolve :next/:before and missing loc
-    const changeFloor = (
-      this.currentFloor.changeFloor as Record<string, Record<string, unknown>> | undefined
-    )?.[key]
+    const changeFloor = this.getActiveFloorLinks(this.currentFloor)[key]
     if (changeFloor) {
       const resolved = this.resolveChangeFloor(changeFloor)
       if (resolved) {
@@ -563,7 +569,7 @@ export class GameScene extends Phaser.Scene {
       this.currentFloor.defaultGround || null,
       collected,
       getTileOpacities(this.currentFloor.floorId, state),
-      getStairPoints(this.currentFloor.changeFloor as Record<string, unknown> | undefined)
+      getStairPoints(this.getActiveFloorLinks(this.currentFloor))
     )
     // Keep hero above freshly added tiles
     this.heroSprite?.container.setDepth(10)
@@ -690,11 +696,17 @@ export class GameScene extends Phaser.Scene {
 
     let targetFloorId: string | undefined
     if (itemId === 'fly') {
-      const choices = towerData.main.floorIds.filter(
-        (floorId) => floorId !== state.floorId && state.visitedFloors.includes(floorId)
-      )
+      if (!this.currentFloor.canFlyFrom) {
+        dispatch({ type: 'SET_UI', ui: { floorMsg: '当前楼层禁止传送离开' } })
+        return
+      }
+      const choices = getFlyDestinations({
+        state,
+        floorIds: towerData.main.floorIds,
+        floors: towerData.floors,
+      })
       if (choices.length === 0) {
-        dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有探索过其他楼层' } })
+        dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有可传送的已探索楼层' } })
         return
       }
       const input =
@@ -722,9 +734,7 @@ export class GameScene extends Phaser.Scene {
       enemys: towerData.enemys,
       items: towerData.items,
       floorIds: towerData.main.floorIds,
-      floors: Object.fromEntries(
-        Object.entries(towerData.floors).map(([floorId, floor]) => [floorId, { map: floor.map }])
-      ),
+      floors: towerData.floors,
       targetFloorId,
     })
     dispatch({ type: 'SET_UI', ui: { floorMsg: result.message } })
@@ -766,7 +776,10 @@ export class GameScene extends Phaser.Scene {
           ? 'downFloor'
           : 'upFloor'
         : undefined
-      const landing = resolveStairLanding(targetFloor, destinationStair, targetFloor.map)
+      const landing =
+        (itemId === 'fly'
+          ? resolveStairLanding(targetFloor, 'flyPoint', targetFloor.map)
+          : undefined) ?? resolveStairLanding(targetFloor, destinationStair, targetFloor.map)
       const samePositionIsEmpty = targetFloor.map[state.position.y]?.[state.position.x] === 0
       const fallback: { x: number; y: number } | undefined = samePositionIsEmpty
         ? state.position
@@ -835,7 +848,6 @@ export class GameScene extends Phaser.Scene {
     }
     if (result.consume) dispatch({ type: 'REMOVE_ITEM', itemId })
     this.rerenderTiles()
-    this.runAutoEvents()
 
     if (followUpEvents.length > 0) {
       eventMachine.start(followUpEvents, {
@@ -846,6 +858,8 @@ export class GameScene extends Phaser.Scene {
         eventCount: followUpEvents.length,
       })
     }
+    // Bombs run the enemies' afterBattle scripts first. Those scripts may complete a seal.
+    this.runAutoEvents()
   }
 
   private showCurrentFloorEnemies(
@@ -927,7 +941,7 @@ export class GameScene extends Phaser.Scene {
       floor.defaultGround || null,
       collected,
       getTileOpacities(floor.floorId, state),
-      getStairPoints(floor.changeFloor as Record<string, unknown> | undefined)
+      getStairPoints(this.getActiveFloorLinks(floor))
     )
     console.log('[GameScene] TileMapLayer done, rows:', floor.map.length)
 

@@ -1697,7 +1697,7 @@ button.mota-hud__item:active {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (orientation: landscape) and (pointer: coarse) {
   body,
   .app {
     width: 100%;
@@ -1907,6 +1907,86 @@ button.mota-hud__item:active {
     background: rgba(103, 74, 23, 0.68);
     color: var(--gold-bright);
     font-size: 18px;
+  }
+}
+
+/* Keep the board, movement and confirm in view together on touch phones.
+   The controls span the screen for positioning, but only buttons take taps. */
+@media (orientation: landscape) and (pointer: coarse) and (min-width: 500px) {
+  .game-screen {
+    --landscape-left: max(8px, env(safe-area-inset-left));
+    --landscape-right: max(8px, env(safe-area-inset-right));
+    --landscape-top: calc(48px + env(safe-area-inset-top));
+    --landscape-bottom: max(8px, env(safe-area-inset-bottom));
+    --landscape-board: min(
+      480px,
+      calc(100dvh - var(--landscape-top) - var(--landscape-bottom)),
+      calc(100vw - 300px - var(--landscape-left) - var(--landscape-right))
+    );
+    justify-content: center;
+    padding: var(--landscape-top) var(--landscape-right) var(--landscape-bottom)
+      var(--landscape-left);
+  }
+
+  .game-container {
+    width: var(--landscape-board);
+    height: var(--landscape-board);
+  }
+
+  .game-hud-top {
+    left: var(--landscape-left);
+    right: var(--landscape-right);
+  }
+
+  .mobile-controls {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    pointer-events: none;
+    touch-action: auto;
+  }
+
+  .mobile-dpad {
+    left: var(--landscape-left);
+    bottom: max(16px, env(safe-area-inset-bottom));
+    grid-template-columns: repeat(3, 44px);
+    grid-template-rows: repeat(2, 44px);
+    gap: 4px;
+  }
+
+  .mobile-dpad button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mobile-action {
+    right: var(--landscape-right);
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .mota-hud {
+    right: max(8px, env(safe-area-inset-right));
+  }
+
+  .mota-hud__body {
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    width: min(360px, 80vw);
+    padding-right: 66px;
+  }
+
+  .mota-hud--open .mota-hud__toggle {
+    right: max(14px, calc(env(safe-area-inset-right) + 6px));
+  }
+
+  .mota-modal {
+    width: 92%;
+    max-height: 82%;
+    padding: 9px 12px;
+    pointer-events: auto;
+    touch-action: pan-y;
   }
 }
 

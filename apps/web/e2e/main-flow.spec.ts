@@ -25,9 +25,14 @@ async function state(page: Page) {
               floorId: string
               position: { x: number; y: number }
               visitedFloors: string[]
-              ui: { modal: string | null }
+              hero: { hp: number }
+              battle: unknown
+              ui: { modal: string | null; floorMsg: string | null }
               flags: Record<string, unknown>
-              tileOverrides: Record<string, Record<string, { hidden?: boolean }>>
+              tileOverrides: Record<
+                string,
+                Record<string, { hidden?: boolean; map?: number | string | null }>
+              >
             }
           }
         }
@@ -40,6 +45,9 @@ async function state(page: Page) {
           position: snapshot.position,
           visitedFloors: snapshot.visitedFloors,
           modal: snapshot.ui.modal,
+          floorMsg: snapshot.ui.floorMsg,
+          hp: snapshot.hero.hp,
+          battling: Boolean(snapshot.battle),
           flags: snapshot.flags,
           tileOverrides: snapshot.tileOverrides,
         }
@@ -284,4 +292,300 @@ test('Pixel 7 touch controls stay below the game and can enter MT1', async ({ pa
   await completeRoute(page, toMt1, true)
   await expect.poll(async () => (await state(page))?.floorId).toBe('MT1')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 13 })
+})
+
+test('desktop warns before returning with unsaved progress and can save then return', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  const initial = (await state(page))?.position
+  expect(initial).toEqual({ x: 6, y: 6 })
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+
+  await page.getByRole('button', { name: '返回主菜单' }).click()
+  const dialog = page.getByRole('dialog', { name: '有未保存的进度' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await dialog.getByRole('button', { name: '继续游戏' }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+
+  await page.getByRole('button', { name: '返回主菜单' }).click()
+  await dialog.getByRole('button', { name: '保存并返回' }).click()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+})
+
+test('desktop Space advances the first main-tower conversation', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await completeRoute(page, await routeToFloor(page, 'MT1'), false)
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(async () => (await state(page))?.position.y).toBe(12 - i)
+    // Keyboard repeat protection intentionally rejects very rapid taps.
+    await page.waitForTimeout(185)
+  }
+  await expect.poll(async () => (await state(page))?.modal).toContain('父亲')
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await state(page))?.modal).toContain('晶石')
+})
+
+test('a player with zero gold can clearly leave the fifth-floor vending machine', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  // Set an isolated save fixture; open and exit the shop through real controls.
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT5'
+    save.data.position = { x: 2, y: 2 }
+    save.data.hero.money = 0
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT5')
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.modal).toContain('资源不足')
+  await expect.poll(async () => (await state(page))?.modal).toContain('离开商店（不购买）')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await state(page))?.modal).toBeNull()
+  await expect(page.locator('body')).toContainText('💰 0')
+})
+
+test('mobile rotation keeps the map inside the window and movement and action usable', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-pixel-7')
+  await startGame(page)
+  await page.setViewportSize({ width: 844, height: 390 })
+  const right = page.getByRole('button', { name: '向右移动' })
+  const action = page.getByRole('button', { name: '确认或继续' })
+  await expect(right).toBeInViewport({ ratio: 1 })
+  await expect(action).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('canvas').first()).toBeInViewport({ ratio: 0.99 })
+  await right.tap()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(right).toBeInViewport({ ratio: 1 })
+  await expect(action).toBeInViewport({ ratio: 1 })
+})
+
+test('MT11 blocks the star tile next to the south entrance without blocking the floor', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT11'
+    save.data.position = { x: 14, y: 13 }
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT11')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 14, y: 13 })
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 14, y: 13 })
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 13, y: 13 })
+})
+
+test('MT12 living red priest deals repulse damage but its defeated tile does not', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT12'
+    save.data.position = { x: 7, y: 12 }
+    save.data.hero.hp = 4000
+    save.data.hero.atk = 180
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT12')
+
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state(page))?.hp).toBe(3950)
+  await page.keyboard.press('d')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 9, y: 12 })
+  await expect.poll(async () => (await state(page))?.battling).toBe(false)
+  const hpAfterBattle = (await state(page))?.hp
+  expect(hpAfterBattle).toBe(3670)
+
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 8, y: 12 })
+  expect((await state(page))?.hp).toBe(hpAfterBattle)
+})
+
+test('teleport wand survives a round trip and cannot leave a sealed floor', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT8'
+    save.data.position = { x: 1, y: 1 }
+    save.data.visitedFloors = ['MT5', 'MT8', 'MT10', 'MT17']
+    save.data.hero.items = ['fly']
+    save.data.values['item:fly'] = 1
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT8')
+  const wand = page.locator('button[data-item-id="fly"]')
+  async function showWand() {
+    const toggle = page.getByRole('button', { name: '打开勇者行囊' })
+    if (await toggle.isVisible()) await toggle.click()
+    await expect(wand).toBeVisible()
+  }
+  async function flyTo(floor: string) {
+    await showWand()
+    page.once('dialog', (dialog) => dialog.accept(floor))
+    await wand.click()
+    await expect.poll(async () => (await state(page))?.floorId).toBe(floor)
+  }
+  await flyTo('MT5')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 11, y: 1 })
+  await flyTo('MT17')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 0, y: 1 })
+  await flyTo('MT10')
+  await showWand()
+  await wand.click()
+  await expect.poll(async () => (await state(page))?.floorMsg).toBe('当前楼层禁止传送离开')
+  expect((await state(page))?.floorId).toBe('MT10')
+  await expect(wand).toBeVisible()
+})
+
+async function lateFloorFixture(
+  page: Page,
+  floor: string,
+  x: number,
+  y: number,
+  sealFixture = false
+) {
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(
+    ({ floor, x, y, sealFixture }) => {
+      const key = 'modern-mota-save-0'
+      const raw = localStorage.getItem(key)
+      if (!raw) throw new Error('Missing fresh save fixture')
+      const save = JSON.parse(raw)
+      save.floorId = save.data.floorId = floor
+      save.data.position = { x, y }
+      Object.assign(save.data.hero, { hp: 100000, atk: 100000, def: 100000 })
+      save.data.hero.keys.greenKey = 1
+      if (sealFixture) {
+        save.data.flags.黑暗地带谜题 = 5
+        save.data.hero.items.push('bomb')
+        save.data.values['item:bomb'] = 1
+        save.data.collectedTiles.Dark2 = ['2,8']
+      }
+      localStorage.setItem(key, JSON.stringify(save))
+    },
+    { floor, x, y, sealFixture }
+  )
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe(floor)
+}
+
+async function closeLateBossDialogue(page: Page) {
+  await expect.poll(async () => Boolean((await state(page))?.modal)).toBe(true)
+  for (let i = 0; i < 24; i++) {
+    const snapshot = await state(page)
+    if (!snapshot?.modal) return
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(190)
+  }
+  await expect.poll(async () => (await state(page))?.modal).toBeNull()
+}
+
+test('MT20 boss flag opens the route to MT21', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'MT20', 7, 3)
+  await page.keyboard.press('ArrowDown')
+  await closeLateBossDialogue(page)
+  await expect.poll(async () => (await state(page))?.flags['20F打开']).toBe(1)
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('ArrowUp')
+    await page.waitForTimeout(190)
+  }
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT21')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 0 })
+})
+
+test('Dark1 portal only takes the hero to Dark2 after the scripted fight', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'Dark1', 7, 6)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 5 })
+  expect((await state(page))?.floorId).toBe('Dark1')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await page.waitForTimeout(185)
+  await page.keyboard.press('ArrowDown')
+  await closeLateBossDialogue(page)
+  await expect
+    .poll(async () => (await state(page))?.tileOverrides.Dark1?.['7,5']?.hidden)
+    .toBe(false)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await page.waitForTimeout(185)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.floorId).toBe('Dark2')
+})
+
+test('Dark2 opens the last seal immediately after the sixth bomb target', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'Dark2', 2, 8, true)
+  // The desktop inventory is visible without the compact-layout toggle.
+  const toggle = page.getByRole('button', { name: '打开勇者行囊' })
+  if (await toggle.isVisible()) await toggle.click()
+  const bomb = page.locator('button[data-item-id="bomb"]')
+  await expect(bomb).toBeVisible()
+  await bomb.click()
+  await expect.poll(async () => (await state(page))?.flags.黑暗地带谜题).toBe(6)
+  await expect.poll(async () => (await state(page))?.modal).toContain('黑暗大晶石的封印')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await state(page))?.tileOverrides.Dark2?.['7,6']?.map).toBe(0)
 })
