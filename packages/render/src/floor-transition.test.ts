@@ -36,3 +36,8 @@ describe('getStairPoints', () => {
     ])
   })
 })
+
+it('uses the declared fly point when the destination floor supplies one', () => {
+  expect(resolveStairLanding({ flyPoint: [3, 4] }, 'flyPoint', [[88]])).toEqual([3, 4])
+  expect(resolveStairLanding({}, 'flyPoint', [[88]])).toBeUndefined()
+})

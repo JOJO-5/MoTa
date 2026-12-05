@@ -18,6 +18,7 @@ import {
   findPath,
   previewBattle,
   resolveItemUse,
+  getFlyDestinations,
   type Direction,
 } from '@modern-mota/core'
 import { GameLoop } from './game-loop.js'
@@ -690,11 +691,17 @@ export class GameScene extends Phaser.Scene {
 
     let targetFloorId: string | undefined
     if (itemId === 'fly') {
-      const choices = towerData.main.floorIds.filter(
-        (floorId) => floorId !== state.floorId && state.visitedFloors.includes(floorId)
-      )
+      if (!this.currentFloor.canFlyFrom) {
+        dispatch({ type: 'SET_UI', ui: { floorMsg: '当前楼层禁止传送离开' } })
+        return
+      }
+      const choices = getFlyDestinations({
+        state,
+        floorIds: towerData.main.floorIds,
+        floors: towerData.floors,
+      })
       if (choices.length === 0) {
-        dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有探索过其他楼层' } })
+        dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有可传送的已探索楼层' } })
         return
       }
       const input =
@@ -722,9 +729,7 @@ export class GameScene extends Phaser.Scene {
       enemys: towerData.enemys,
       items: towerData.items,
       floorIds: towerData.main.floorIds,
-      floors: Object.fromEntries(
-        Object.entries(towerData.floors).map(([floorId, floor]) => [floorId, { map: floor.map }])
-      ),
+      floors: towerData.floors,
       targetFloorId,
     })
     dispatch({ type: 'SET_UI', ui: { floorMsg: result.message } })
@@ -766,7 +771,10 @@ export class GameScene extends Phaser.Scene {
           ? 'downFloor'
           : 'upFloor'
         : undefined
-      const landing = resolveStairLanding(targetFloor, destinationStair, targetFloor.map)
+      const landing =
+        (itemId === 'fly'
+          ? resolveStairLanding(targetFloor, 'flyPoint', targetFloor.map)
+          : undefined) ?? resolveStairLanding(targetFloor, destinationStair, targetFloor.map)
       const samePositionIsEmpty = targetFloor.map[state.position.y]?.[state.position.x] === 0
       const fallback: { x: number; y: number } | undefined = samePositionIsEmpty
         ? state.position

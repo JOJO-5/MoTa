@@ -1,6 +1,7 @@
 export type StairLocation = [number, number]
 
 export interface StairMetadata {
+  flyPoint?: unknown
   upFloor?: unknown
   downFloor?: unknown
 }
@@ -41,7 +42,9 @@ export function resolveStairLanding(
       ? asStairLocation(target.downFloor)
       : destinationStair === 'upFloor'
         ? asStairLocation(target.upFloor)
-        : undefined
+        : destinationStair === 'flyPoint'
+          ? asStairLocation(target.flyPoint)
+          : undefined
   if (declaredLanding) return declaredLanding
 
   const targetTile =

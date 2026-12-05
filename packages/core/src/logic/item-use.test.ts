@@ -226,20 +226,53 @@ describe('usable legacy items', () => {
     })
   })
 
-  it('selects a visited floor for the teleport wand', () => {
-    const state = context([[0]]).state
-    expect(
-      resolveItemUse('fly', {
-        ...context([[0]]),
-        state,
-        floorIds: ['MT0', 'MT1'],
-        floors: { MT1: { map: [[0]] } },
-        targetFloorId: 'MT1',
-      })
-    ).toMatchObject({
+  it('keeps the teleport wand and selects the staircase based on travel direction', () => {
+    const source = context([[0]])
+    source.state.visitedFloors = ['MT0', 'MT1']
+    const travel = {
+      ...source,
+      floorIds: ['MT0', 'MT1'],
+      floors: {
+        MT0: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        MT1: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+      },
+    }
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'MT1' })).toMatchObject({
       ok: true,
-      consume: true,
-      effect: { type: 'change-floor', floorId: 'MT1' },
+      consume: false,
+      effect: { type: 'change-floor', floorId: 'MT1', direction: 'up' },
+    })
+    travel.state.floorId = 'MT1'
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'MT0' })).toMatchObject({
+      ok: true,
+      consume: false,
+      effect: { type: 'change-floor', floorId: 'MT0', direction: 'down' },
+    })
+  })
+
+  it('rejects teleport from a sealed floor or to unvisited and disallowed floors', () => {
+    const source = context([[0]])
+    source.state.visitedFloors = ['MT0', 'MT2']
+    const travel = {
+      ...source,
+      floorIds: ['MT0', 'MT1', 'MT2'],
+      floors: {
+        MT0: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        MT1: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        MT2: { map: [[0]], canFlyFrom: false, canFlyTo: false },
+      },
+    }
+    for (const targetFloorId of ['MT0', 'MT1', 'MT2']) {
+      expect(resolveItemUse('fly', { ...travel, targetFloorId })).toMatchObject({
+        ok: false,
+        consume: false,
+      })
+    }
+    travel.state.floorId = 'MT2'
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'MT0' })).toMatchObject({
+      ok: false,
+      consume: false,
+      message: '当前楼层禁止传送离开',
     })
   })
 

@@ -27,7 +27,7 @@ async function state(page: Page) {
               visitedFloors: string[]
               hero: { hp: number }
               battle: unknown
-              ui: { modal: string | null }
+              ui: { modal: string | null; floorMsg: string | null }
               flags: Record<string, unknown>
               tileOverrides: Record<string, Record<string, { hidden?: boolean }>>
             }
@@ -42,6 +42,7 @@ async function state(page: Page) {
           position: snapshot.position,
           visitedFloors: snapshot.visitedFloors,
           modal: snapshot.ui.modal,
+          floorMsg: snapshot.ui.floorMsg,
           hp: snapshot.hero.hp,
           battling: Boolean(snapshot.battle),
           flags: snapshot.flags,
@@ -438,4 +439,50 @@ test('MT12 living red priest deals repulse damage but its defeated tile does not
   await page.keyboard.press('ArrowLeft')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 8, y: 12 })
   expect((await state(page))?.hp).toBe(hpAfterBattle)
+})
+
+test('teleport wand survives a round trip and cannot leave a sealed floor', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT8'
+    save.data.position = { x: 1, y: 1 }
+    save.data.visitedFloors = ['MT5', 'MT8', 'MT10', 'MT17']
+    save.data.hero.items = ['fly']
+    save.data.values['item:fly'] = 1
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT8')
+  const wand = page.locator('button[data-item-id="fly"]')
+  async function showWand() {
+    const toggle = page.getByRole('button', { name: '打开勇者行囊' })
+    if (await toggle.isVisible()) await toggle.click()
+    await expect(wand).toBeVisible()
+  }
+  async function flyTo(floor: string) {
+    await showWand()
+    page.once('dialog', (dialog) => dialog.accept(floor))
+    await wand.click()
+    await expect.poll(async () => (await state(page))?.floorId).toBe(floor)
+  }
+  await flyTo('MT5')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 11, y: 1 })
+  await flyTo('MT17')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 0, y: 1 })
+  await flyTo('MT10')
+  await showWand()
+  await wand.click()
+  await expect.poll(async () => (await state(page))?.floorMsg).toBe('当前楼层禁止传送离开')
+  expect((await state(page))?.floorId).toBe('MT10')
+  await expect(wand).toBeVisible()
 })
