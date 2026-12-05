@@ -26,6 +26,19 @@ describe('runtime floor state', () => {
     ])
   })
 
+  it('clears collected map tiles without affecting other floors or decorative layers', () => {
+    const sourceMap = [[218, 218, 0]]
+    const state = createInitialState('MT12', 0, 0)
+    state.collectedTiles = { MT12: ['0,0', '2,0'] }
+    state.tileOverrides = { MT12: { '2,0': { map: 'redPriest', hidden: false } } }
+    const maps = { '218': { id: 'redPriest', cls: 'enemys' } }
+
+    expect(getRuntimeMap('MT12', sourceMap, state, maps)).toEqual([[0, 218, 0]])
+    expect(getRuntimeMap('MT10', sourceMap, state, maps)).toEqual(sourceMap)
+    expect(getRuntimeLayer('MT12', 'bgmap', [[12, 13, 14]], state)).toEqual([[12, 13, 14]])
+    expect(sourceMap).toEqual([[218, 218, 0]])
+  })
+
   it('supports hidden tiles and background/foreground layers', () => {
     const state = createInitialState('MT0', 0, 0)
     state.tileOverrides = {

@@ -25,6 +25,8 @@ async function state(page: Page) {
               floorId: string
               position: { x: number; y: number }
               visitedFloors: string[]
+              hero: { hp: number }
+              battle: unknown
               ui: { modal: string | null }
               flags: Record<string, unknown>
               tileOverrides: Record<string, Record<string, { hidden?: boolean }>>
@@ -40,6 +42,8 @@ async function state(page: Page) {
           position: snapshot.position,
           visitedFloors: snapshot.visitedFloors,
           modal: snapshot.ui.modal,
+          hp: snapshot.hero.hp,
+          battling: Boolean(snapshot.battle),
           flags: snapshot.flags,
           tileOverrides: snapshot.tileOverrides,
         }
@@ -399,4 +403,39 @@ test('MT11 blocks the star tile next to the south entrance without blocking the 
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 14, y: 13 })
   await page.keyboard.press('ArrowLeft')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 13, y: 13 })
+})
+
+test('MT12 living red priest deals repulse damage but its defeated tile does not', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT12'
+    save.data.position = { x: 7, y: 12 }
+    save.data.hero.hp = 4000
+    save.data.hero.atk = 180
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT12')
+
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state(page))?.hp).toBe(3950)
+  await page.keyboard.press('d')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 9, y: 12 })
+  await expect.poll(async () => (await state(page))?.battling).toBe(false)
+  const hpAfterBattle = (await state(page))?.hp
+  expect(hpAfterBattle).toBe(3670)
+
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 8, y: 12 })
+  expect((await state(page))?.hp).toBe(hpAfterBattle)
 })
