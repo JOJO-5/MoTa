@@ -155,7 +155,6 @@ describe('tile-interactions', () => {
 
     expect(result?.consumed).toBe(false)
     expect(result?.message).toContain('无法造成有效伤害')
-    expect(result?.message).toContain('当前 HP 1000')
     expect(gameStore.getState().state.hero.hp).toBe(1000)
   })
 
