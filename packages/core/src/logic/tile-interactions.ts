@@ -171,7 +171,7 @@ export function battleEnemy(
   const preview = previewBattle({ ...enemy, id: enemyId } as never)
   if (preview.outcome !== 'victory') {
     const reason =
-      preview.damage === null
+      preview.cannotDamage || preview.damage === null
         ? '无法造成有效伤害'
         : `预计受到 ${preview.damage} 伤害，当前 HP ${State.hero.hp}`
     return { message: `你打不过 ${name}（${reason}）`, consumed: false }

@@ -16,6 +16,8 @@ export interface BattleResult {
   turns: number
   /** Total HP the hero would lose; null means the battle cannot progress. */
   damage: number | null
+  /** The hero cannot damage this enemy even with more HP. */
+  cannotDamage?: true
 }
 
 /** Calculate a battle without mutating game state. */
@@ -62,7 +64,14 @@ export function previewBattle(enemy: Enemy, hero: HeroSnapshot = State.hero): Ba
       }
     }
     const turns = Math.ceil(hero.hp / enemyDamage)
-    return { outcome: 'defeat', enemyHp, heroHp: 0, turns, damage: turns * enemyDamage }
+    return {
+      outcome: 'defeat',
+      enemyHp,
+      heroHp: 0,
+      turns,
+      damage: turns * enemyDamage,
+      cannotDamage: true,
+    }
   }
 
   const turns = Math.ceil(enemyHp / heroDamage)
