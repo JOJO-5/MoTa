@@ -374,3 +374,29 @@ test('mobile rotation keeps the map inside the window and movement and action us
   await expect(right).toBeInViewport({ ratio: 1 })
   await expect(action).toBeInViewport({ ratio: 1 })
 })
+
+test('MT11 blocks the star tile next to the south entrance without blocking the floor', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT11'
+    save.data.position = { x: 14, y: 13 }
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT11')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 14, y: 13 })
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 14, y: 13 })
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 13, y: 13 })
+})
