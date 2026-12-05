@@ -285,3 +285,92 @@ test('Pixel 7 touch controls stay below the game and can enter MT1', async ({ pa
   await expect.poll(async () => (await state(page))?.floorId).toBe('MT1')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 13 })
 })
+
+test('desktop warns before returning with unsaved progress and can save then return', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  const initial = (await state(page))?.position
+  expect(initial).toEqual({ x: 6, y: 6 })
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+
+  await page.getByRole('button', { name: '返回主菜单' }).click()
+  const dialog = page.getByRole('dialog', { name: '有未保存的进度' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await dialog.getByRole('button', { name: '继续游戏' }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+
+  await page.getByRole('button', { name: '返回主菜单' }).click()
+  await dialog.getByRole('button', { name: '保存并返回' }).click()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+})
+
+test('desktop Space advances the first main-tower conversation', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await completeRoute(page, await routeToFloor(page, 'MT1'), false)
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(async () => (await state(page))?.position.y).toBe(12 - i)
+    // Keyboard repeat protection intentionally rejects very rapid taps.
+    await page.waitForTimeout(185)
+  }
+  await expect.poll(async () => (await state(page))?.modal).toContain('父亲')
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await state(page))?.modal).toContain('晶石')
+})
+
+test('a player with zero gold can clearly leave the fifth-floor vending machine', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  // Set an isolated save fixture; open and exit the shop through real controls.
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const raw = localStorage.getItem(key)
+    if (!raw) throw new Error('Missing fresh save fixture')
+    const save = JSON.parse(raw)
+    save.floorId = save.data.floorId = 'MT5'
+    save.data.position = { x: 2, y: 2 }
+    save.data.hero.money = 0
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT5')
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await state(page))?.modal).toContain('资源不足')
+  await expect.poll(async () => (await state(page))?.modal).toContain('离开商店（不购买）')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await state(page))?.modal).toBeNull()
+  await expect(page.locator('body')).toContainText('💰 0')
+})
+
+test('mobile rotation keeps the map inside the window and movement and action usable', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-pixel-7')
+  await startGame(page)
+  await page.setViewportSize({ width: 844, height: 390 })
+  const right = page.getByRole('button', { name: '向右移动' })
+  const action = page.getByRole('button', { name: '确认或继续' })
+  await expect(right).toBeInViewport({ ratio: 1 })
+  await expect(action).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('canvas').first()).toBeInViewport({ ratio: 0.99 })
+  await right.tap()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(right).toBeInViewport({ ratio: 1 })
+  await expect(action).toBeInViewport({ ratio: 1 })
+})

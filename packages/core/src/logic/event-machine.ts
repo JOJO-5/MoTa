@@ -458,14 +458,16 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
             text: renderLegacyText(choice.text),
             action: Array.isArray(choice.action) ? choice.action : [],
           }))
-        const choices = purchaseChoices.length
-          ? [...purchaseChoices, { text: '离开商店（不购买）', action: [], cancel: true }]
-          : [{ text: '暂无可购买项目（资源不足）', action: [], cancel: true }]
+        const choices = [
+          ...purchaseChoices,
+          { text: '离开商店（不购买）', action: [], cancel: true },
+        ]
+        const availability = purchaseChoices.length ? '' : '\n暂无可购买项目（资源不足）'
         yield* processEvents(
           [
             {
               type: 'choices',
-              text: `【商店】\n${renderLegacyText(shop.text)}\n当前金币：${State.hero.money}`,
+              text: `【商店】\n${renderLegacyText(shop.text)}\n当前金币：${State.hero.money}${availability}`,
               choices,
             } as Event,
           ],

@@ -402,7 +402,11 @@ describe('eventMachine', () => {
     })
 
     expect(State.ui.modal).toContain('暂无可购买项目（资源不足）')
+    expect(State.ui.modal).toContain('▶ 0. 离开商店（不购买）')
+    expect(State.ui.modal).not.toContain('攻击力3点')
     eventMachine.resume()
+    expect(eventMachine.getState()).toBe('idle')
     expect(State.ui.modal).toBeNull()
+    expect(State.hero.money).toBe(0)
   })
 })
