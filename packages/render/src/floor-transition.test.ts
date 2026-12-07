@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getStairPoints, resolveStairLanding } from './floor-transition.js'
+import { getActiveFloorLinks, getStairPoints, resolveStairLanding } from './floor-transition.js'
 
 describe('resolveStairLanding', () => {
   it('uses the target down stair requested by the source transition', () => {
@@ -35,4 +35,17 @@ describe('getStairPoints', () => {
       [13, 13],
     ])
   })
+})
+
+it('uses the declared fly point when the destination floor supplies one', () => {
+  expect(resolveStairLanding({ flyPoint: [3, 4] }, 'flyPoint', [[88]])).toEqual([3, 4])
+  expect(resolveStairLanding({}, 'flyPoint', [[88]])).toBeUndefined()
+})
+
+it('does not expose a disabled floor link until it is shown, and honors subsequent hiding', () => {
+  const links = { '7,5': { floorId: 'Dark2' }, '1,1': { floorId: 'MT1' } }
+  const events = { '7,5': { enable: false } }
+  expect(getActiveFloorLinks(links, events, {})).toEqual({ '1,1': links['1,1'] })
+  expect(getActiveFloorLinks(links, events, { '7,5': { hidden: false } })).toEqual(links)
+  expect(getActiveFloorLinks(links, events, { '1,1': { hidden: true } })).toEqual({})
 })

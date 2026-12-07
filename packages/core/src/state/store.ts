@@ -88,6 +88,19 @@ function createStore() {
               const key = `${action.x},${action.y}`
               floorOverrides[key] = { ...(floorOverrides[key] ?? {}), ...action.override }
               s.state.tileOverrides[action.floorId] = floorOverrides
+              // A newly placed block replaces any consumed item or defeated enemy at this cell.
+              const map = action.override.map
+              const collected = s.state.collectedTiles[action.floorId]
+              if (
+                collected?.includes(key) &&
+                map != null &&
+                map !== 0 &&
+                map !== '0' &&
+                map !== 'null' &&
+                !floorOverrides[key].hidden
+              ) {
+                s.state.collectedTiles[action.floorId] = collected.filter((tile) => tile !== key)
+              }
               break
             }
             case 'CLEAR_TILE_OVERRIDE': {
@@ -101,9 +114,28 @@ function createStore() {
               s.state.floorProperties[action.floorId] = properties
               break
             }
-            case 'SET_FLAG':
+            case 'SET_FLAG': {
+              if (action.name === 'weak') {
+                const { hero, values, flags } = s.state
+                if (action.value === true && !flags.weak) {
+                  const loss = (stat: number) =>
+                    Math.max(0, Math.min(stat, Math.max(1, Math.floor(stat * 0.1))))
+                  values.__weakAtkLoss = loss(hero.atk)
+                  values.__weakDefLoss = loss(hero.def)
+                  hero.atk -= values.__weakAtkLoss
+                  hero.def -= values.__weakDefLoss
+                } else if (action.value === false && flags.weak === true) {
+                  // Restore only a recorded deduction, preserving stat changes made
+                  // while weakened and older saves without any recorded deduction.
+                  if (values.__weakAtkLoss > 0) hero.atk += values.__weakAtkLoss
+                  if (values.__weakDefLoss > 0) hero.def += values.__weakDefLoss
+                  delete values.__weakAtkLoss
+                  delete values.__weakDefLoss
+                }
+              }
               s.state.flags[action.name] = action.value
               break
+            }
             case 'SET_VALUE':
               s.state.values[action.name] = action.value
               if (action.name.startsWith('item:')) {

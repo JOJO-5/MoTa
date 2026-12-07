@@ -43,6 +43,25 @@ describe('inventory presentation', () => {
     ])
   })
 
+  it('shows armor, aura and artifact as separate equipped items', () => {
+    const hero = createInitialState('MT0', 6, 6).hero
+    hero.equipment = { armor: 'I361', aura: 'I362', artifact: 'I357' }
+    const view = buildInventoryView(
+      hero,
+      {},
+      {
+        I361: { name: '龙神装甲' },
+        I362: { name: '虎煞' },
+        I357: { name: '攻击魔杖' },
+      }
+    )
+    expect(view.equipment.map(({ slot, name }) => [slot, name])).toEqual([
+      ['灵气', '虎煞'],
+      ['铠甲', '龙神装甲'],
+      ['神器', '攻击魔杖'],
+    ])
+  })
+
   it('distinguishes usable and passive inventory items', () => {
     const hero = createInitialState('MT0', 6, 6).hero
     hero.items.push('book', 'amulet', 'fly')

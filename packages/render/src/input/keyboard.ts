@@ -22,6 +22,11 @@ export function acceptKeydown(
   return true
 }
 
+// DOM KeyboardEvent.key uses a literal space (Space is the physical code).
+function normalizeKey(key: string): string {
+  return key === ' ' || key === 'Spacebar' ? 'Space' : key
+}
+
 const KEY_MAP: Record<string, Direction> = {
   up: 'up',
   w: 'up',
@@ -63,21 +68,30 @@ export class KeyboardInput {
 
   private setup() {
     this.scene.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
-      const direction = KEY_MAP[event.key]
+      const key = normalizeKey(event.key)
+      const direction = KEY_MAP[key]
+      if (!direction && !(this.onAction && this.actionKeys.includes(key))) return
+      event.preventDefault()
+      if (
+        !acceptKeydown(
+          { key, repeat: event.repeat },
+          this.pressedKeys,
+          this.acceptedAt,
+          performance.now()
+        )
+      )
+        return
       if (direction) {
-        event.preventDefault()
-        if (!acceptKeydown(event, this.pressedKeys, this.acceptedAt, performance.now())) return
         this.onMove(direction)
-        this.startHold(event.key, direction)
-      } else if (this.onAction && this.actionKeys.includes(event.key)) {
-        if (!acceptKeydown(event, this.pressedKeys, this.acceptedAt, performance.now())) return
-        event.preventDefault()
-        this.onAction()
+        this.startHold(key, direction)
+      } else {
+        this.onAction?.()
       }
     })
     this.scene.input.keyboard?.on('keyup', (event: KeyboardEvent) => {
-      this.pressedKeys.delete(event.key)
-      this.stopHold(event.key)
+      const key = normalizeKey(event.key)
+      this.pressedKeys.delete(key)
+      this.stopHold(key)
     })
     if (typeof window !== 'undefined') window.addEventListener('blur', this.handleBlur)
   }

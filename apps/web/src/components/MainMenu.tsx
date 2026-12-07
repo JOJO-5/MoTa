@@ -1,11 +1,16 @@
+import { useState } from 'react'
+
+export type Difficulty = 1 | 2 | 3
+
 interface Props {
-  onStart: () => void
+  onStart: (difficulty: Difficulty) => void
   onContinue: () => void
   onSettings: () => void
   hasSave: boolean
 }
 
 export function MainMenu({ onStart, onContinue, onSettings, hasSave }: Props) {
+  const [difficulty, setDifficulty] = useState<Difficulty>(3)
   const baseUrl =
     (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'
 
@@ -31,8 +36,19 @@ export function MainMenu({ onStart, onContinue, onSettings, hasSave }: Props) {
       </div>
       <div className="menu-card">
         <div className="menu-card__label">主塔入口 · MT0</div>
+        <label className="menu-difficulty">
+          <span>难度</span>
+          <select
+            value={difficulty}
+            onChange={(event) => setDifficulty(Number(event.target.value) as Difficulty)}
+          >
+            <option value={1}>初涉险境</option>
+            <option value={2}>正式冒险</option>
+            <option value={3}>绝处逢生</option>
+          </select>
+        </label>
         <div className="menu-buttons">
-          <button className="menu-button menu-button--primary" onClick={onStart}>
+          <button className="menu-button menu-button--primary" onClick={() => onStart(difficulty)}>
             <span>开始攀登</span>
             <small>ENTER</small>
           </button>

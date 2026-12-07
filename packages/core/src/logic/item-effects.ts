@@ -1,3 +1,4 @@
+import { equipmentSlot, normalizeEquipment } from './equipment.js'
 import { dispatch, State } from '../state/store.js'
 
 export interface ItemEffectData {
@@ -39,12 +40,6 @@ function addOwnedItem(itemId: string, count: number) {
   dispatch({ type: 'SET_VALUE', name: `item:${itemId}`, value: count })
 }
 
-function equipmentSlot(type: number | undefined): 'weapon' | 'shield' | 'accessory' {
-  if (type === 0) return 'weapon'
-  if (type === 1) return 'shield'
-  return 'accessory'
-}
-
 function applyEquipment(
   itemId: string,
   item: ItemEffectData,
@@ -52,7 +47,8 @@ function applyEquipment(
 ): ItemGrantResult {
   const value = item.equip?.value ?? {}
   const slot = equipmentSlot(item.equip?.type)
-  const previousId = State.hero.equipment[slot]
+  const equipment = normalizeEquipment(State.hero.equipment)
+  const previousId = equipment[slot]
   const towerData = (globalThis as Record<string, unknown>).__towerData as
     { items?: Record<string, ItemEffectData> } | undefined
   const previousValue = previousId
@@ -68,7 +64,7 @@ function applyEquipment(
     type: 'SET_HERO',
     hero: {
       ...heroPatch,
-      equipment: { ...State.hero.equipment, [slot]: itemId },
+      equipment: { ...equipment, [slot]: itemId },
     },
   })
   addOwnedItem(itemId, Math.max(1, itemCount(itemId) + 1))
@@ -146,8 +142,12 @@ export function grantItem(
 
   if (item.cls === 'equips' && item.equip?.value) return applyEquipment(itemId, item, itemsData)
 
-  const effect = applyScriptedEffects(itemId, item)
-  if (effect.applied) return effect
+  // The legacy map marks Holy Water as an item tile, but its definition is a
+  // tool. Keep it for explicit use instead of applying its duplicate pickup script.
+  if (itemId !== 'superPotion' || item.cls !== 'tools') {
+    const effect = applyScriptedEffects(itemId, item)
+    if (effect.applied) return effect
+  }
 
   dispatch({ type: 'ADD_ITEM', itemId })
   return { applied: true, message: `获得${item.name ?? itemId}`, stored: true }

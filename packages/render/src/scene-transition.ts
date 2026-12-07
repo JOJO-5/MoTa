@@ -12,16 +12,19 @@ import {
   interactWithTile,
   getRuntimeLayer,
   getRuntimeMap,
+  isRuntimeFloorEventEnabled,
   resolveRuntimeTileValue,
   getTileOpacities,
   evaluate,
   findPath,
   previewBattle,
   resolveItemUse,
+  getFlyDestinations,
+  canFlyFrom,
   type Direction,
 } from '@modern-mota/core'
 import { GameLoop } from './game-loop.js'
-import { getStairPoints, resolveStairLanding } from './floor-transition.js'
+import { getActiveFloorLinks, getStairPoints, resolveStairLanding } from './floor-transition.js'
 import { formatKeyRequirement } from './ui/keys.js'
 import { TILE_SIZE } from './constants.js'
 import { buildRoutePoints } from './path-visual.js'
@@ -153,11 +156,13 @@ export class GameScene extends Phaser.Scene {
 
     const runtimeFloor = {
       ...this.currentFloor,
+      changeFloor: this.getActiveFloorLinks(this.currentFloor),
       map: getRuntimeMap(
         this.currentFloor.floorId,
         this.currentFloor.map,
         gameStore.getState().state,
-        maps
+        maps,
+        this.currentFloor.events
       ),
     }
     const previousPosition = { ...gameStore.getState().state.position }
@@ -188,7 +193,8 @@ export class GameScene extends Phaser.Scene {
     const maps = towerData?.maps ?? {}
     const runtimeFloor = {
       ...this.currentFloor,
-      map: getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps),
+      changeFloor: this.getActiveFloorLinks(this.currentFloor),
+      map: getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps, this.currentFloor.events),
     }
     const targetTile = runtimeFloor.map[y]?.[x]
     const targetEntry = targetTile === undefined ? undefined : maps[String(targetTile)]
@@ -364,14 +370,20 @@ export class GameScene extends Phaser.Scene {
     if (direction === 'left') next.x--
     if (direction === 'right') next.x++
     const tileId =
-      getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps)[next.y]?.[
+      getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps, this.currentFloor.events)[next.y]?.[
         next.x
       ] ?? 0
     const entry = maps[String(tileId)]
     const doorInfo = entry?.doorInfo as { keys?: Record<string, number> } | undefined
     if (!entry || entry.trigger !== 'openDoor' || !doorInfo) return
 
-    const required = Object.entries(doorInfo.keys ?? {}).find(([, count]) => count > 0)
+    // Legacy MagicKey opens iron doors without spending itself or a steel key.
+    const hasMagicKey =
+      state.hero.items.includes('MagicKey') || Number(state.values['item:MagicKey']) > 0
+    const required =
+      entry.id === 'steelDoor' && hasMagicKey
+        ? undefined
+        : Object.entries(doorInfo.keys ?? {}).find(([, count]) => count > 0)
     if (required && (state.hero.keys[required[0]] ?? 0) < required[1]) {
       dispatch({ type: 'SET_UI', ui: { floorMsg: formatKeyRequirement(required[0], required[1]) } })
       return
@@ -409,6 +421,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private getActiveFloorLinks(floor: Floor) {
+    const { state } = gameStore.getState()
+    return getActiveFloorLinks(floor.changeFloor, floor.events, state.tileOverrides[floor.floorId])
+  }
+
   private triggerEventsAtHero(previousPosition?: { x: number; y: number }) {
     if (!this.currentFloor) return
     const { state } = gameStore.getState()
@@ -423,9 +440,7 @@ export class GameScene extends Phaser.Scene {
     } | null
 
     // Trigger changeFloor (stairs) — resolve :next/:before and missing loc
-    const changeFloor = (
-      this.currentFloor.changeFloor as Record<string, Record<string, unknown>> | undefined
-    )?.[key]
+    const changeFloor = this.getActiveFloorLinks(this.currentFloor)[key]
     if (changeFloor) {
       const resolved = this.resolveChangeFloor(changeFloor)
       if (resolved) {
@@ -447,7 +462,7 @@ export class GameScene extends Phaser.Scene {
     // Step-on interactions: pick up items, fight enemies
     if (!towerData) return
     const tileId =
-      getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, towerData.maps)[
+      getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, towerData.maps, this.currentFloor.events)[
         pos.y
       ]?.[pos.x] ?? 0
     const entry = towerData.maps[String(tileId)]
@@ -467,7 +482,7 @@ export class GameScene extends Phaser.Scene {
       if (result.kind === 'enemy' && !result.consumed && previousPosition) {
         dispatch({ type: 'SET_POSITION', position: previousPosition })
       }
-      dispatch({ type: 'SET_UI', ui: { floorMsg: result.message } })
+      if (result.message) dispatch({ type: 'SET_UI', ui: { floorMsg: result.message } })
       if (result.consumed && result.kind === 'enemy') {
         const afterBattle = [
           ...(result.afterBattle ?? []),
@@ -542,7 +557,7 @@ export class GameScene extends Phaser.Scene {
           maps?: Record<string, { id: string }>
         } | null
       )?.maps ?? {}
-    const runtimeMap = getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps)
+    const runtimeMap = getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps, this.currentFloor.events)
     const runtimeBgMap = getRuntimeLayer(
       this.currentFloor.floorId,
       'bgmap',
@@ -563,7 +578,7 @@ export class GameScene extends Phaser.Scene {
       this.currentFloor.defaultGround || null,
       collected,
       getTileOpacities(this.currentFloor.floorId, state),
-      getStairPoints(this.currentFloor.changeFloor as Record<string, unknown> | undefined)
+      getStairPoints(this.getActiveFloorLinks(this.currentFloor))
     )
     // Keep hero above freshly added tiles
     this.heroSprite?.container.setDepth(10)
@@ -578,6 +593,8 @@ export class GameScene extends Phaser.Scene {
     const { state } = gameStore.getState()
     const candidates: Array<{
       key: string
+      x: number
+      y: number
       index: string
       data: Event[]
       condition: string
@@ -586,12 +603,18 @@ export class GameScene extends Phaser.Scene {
     }> = []
 
     for (const [key, entries] of Object.entries(autoEvent)) {
+      const location = /^(\d+),(\d+)$/.exec(key)
+      if (!location) continue
+      const x = Number(location[1])
+      const y = Number(location[2])
       for (const [index, rawValue] of Object.entries(entries ?? {})) {
         if (!rawValue || typeof rawValue !== 'object') continue
         const raw = rawValue as Record<string, unknown>
         if (!Array.isArray(raw.data)) continue
         candidates.push({
           key,
+          x,
+          y,
           index,
           data: raw.data as Event[],
           condition: String(raw.condition ?? 'false'),
@@ -605,13 +628,18 @@ export class GameScene extends Phaser.Scene {
     for (const candidate of candidates) {
       const firedKey = `__autoEvent:${this.currentFloor.floorId}:${candidate.key}:${candidate.index}`
       if (!candidate.multiExecute && state.flags[firedKey]) continue
-      if (!Boolean(evaluate(candidate.condition))) continue
+      if (!Boolean(evaluate(candidate.condition, {
+        floorId: this.currentFloor.floorId,
+        x: candidate.x,
+        y: candidate.y,
+      }))) continue
 
       if (!candidate.multiExecute) dispatch({ type: 'SET_FLAG', name: firedKey, value: true })
       eventMachine.start(candidate.data, {
         floorId: this.currentFloor.floorId,
-        x: state.position.x,
-        y: state.position.y,
+        // Legacy commands without loc act on the auto-event's owning cell.
+        x: candidate.x,
+        y: candidate.y,
         eventIndex: 0,
         eventCount: candidate.data.length,
       })
@@ -639,23 +667,25 @@ export class GameScene extends Phaser.Scene {
   private triggerEventsAtPosition(x: number, y: number): boolean {
     if (!this.currentFloor) return false
     const key = `${x},${y}`
-    if (gameStore.getState().state.tileOverrides[this.currentFloor.floorId]?.[key]?.hidden) {
-      return false
-    }
+    const override = gameStore.getState().state.tileOverrides[this.currentFloor.floorId]?.[key]
+    if (override?.hidden) return false
     const tileEvents = (
       this.currentFloor.events as
         Record<string, Event[] | { data?: Event[]; enable?: boolean; trigger?: string }> | undefined
     )?.[key]
     const events = Array.isArray(tileEvents) ? tileEvents : tileEvents?.data
-    const enabled = Array.isArray(tileEvents) || tileEvents?.enable !== false
-    if (!tileEvents || !enabled || !events || events.length === 0) return false
-    eventMachine.start(tileEvents, {
+    if (!isRuntimeFloorEventEnabled(tileEvents, override) || !events?.length) return false
+    eventMachine.start(events, {
       floorId: this.currentFloor.floorId,
       x,
       y,
       eventIndex: 0,
       eventCount: events.length,
     })
+    // A synchronous tile event can change the flags that unlock an auto-event.
+    if (eventMachine.getState() === 'idle' && gameStore.getState().state.floorId === this.currentFloor.floorId) {
+      this.runAutoEvents()
+    }
     return true
   }
 
@@ -690,11 +720,17 @@ export class GameScene extends Phaser.Scene {
 
     let targetFloorId: string | undefined
     if (itemId === 'fly') {
-      const choices = towerData.main.floorIds.filter(
-        (floorId) => floorId !== state.floorId && state.visitedFloors.includes(floorId)
-      )
+      if (!canFlyFrom({ state, floors: towerData.floors })) {
+        dispatch({ type: 'SET_UI', ui: { floorMsg: '当前楼层禁止传送离开' } })
+        return
+      }
+      const choices = getFlyDestinations({
+        state,
+        floorIds: towerData.main.floorIds,
+        floors: towerData.floors,
+      })
       if (choices.length === 0) {
-        dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有探索过其他楼层' } })
+        dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有可传送的已探索楼层' } })
         return
       }
       const input =
@@ -713,7 +749,8 @@ export class GameScene extends Phaser.Scene {
       this.currentFloor.floorId,
       this.currentFloor.map,
       state,
-      towerData.maps
+      towerData.maps,
+      this.currentFloor.events
     )
     const result = resolveItemUse(itemId, {
       state,
@@ -722,9 +759,7 @@ export class GameScene extends Phaser.Scene {
       enemys: towerData.enemys,
       items: towerData.items,
       floorIds: towerData.main.floorIds,
-      floors: Object.fromEntries(
-        Object.entries(towerData.floors).map(([floorId, floor]) => [floorId, { map: floor.map }])
-      ),
+      floors: towerData.floors,
       targetFloorId,
     })
     dispatch({ type: 'SET_UI', ui: { floorMsg: result.message } })
@@ -766,7 +801,10 @@ export class GameScene extends Phaser.Scene {
           ? 'downFloor'
           : 'upFloor'
         : undefined
-      const landing = resolveStairLanding(targetFloor, destinationStair, targetFloor.map)
+      const landing =
+        (itemId === 'fly'
+          ? resolveStairLanding(targetFloor, 'flyPoint', targetFloor.map)
+          : undefined) ?? resolveStairLanding(targetFloor, destinationStair, targetFloor.map)
       const samePositionIsEmpty = targetFloor.map[state.position.y]?.[state.position.x] === 0
       const fallback: { x: number; y: number } | undefined = samePositionIsEmpty
         ? state.position
@@ -835,7 +873,6 @@ export class GameScene extends Phaser.Scene {
     }
     if (result.consume) dispatch({ type: 'REMOVE_ITEM', itemId })
     this.rerenderTiles()
-    this.runAutoEvents()
 
     if (followUpEvents.length > 0) {
       eventMachine.start(followUpEvents, {
@@ -846,6 +883,8 @@ export class GameScene extends Phaser.Scene {
         eventCount: followUpEvents.length,
       })
     }
+    // Bombs run the enemies' afterBattle scripts first. Those scripts may complete a seal.
+    this.runAutoEvents()
   }
 
   private showCurrentFloorEnemies(
@@ -912,7 +951,7 @@ export class GameScene extends Phaser.Scene {
           maps?: Record<string, { id: string }>
         } | null
       )?.maps ?? {}
-    const runtimeMap = getRuntimeMap(floor.floorId, floor.map, state, maps)
+    const runtimeMap = getRuntimeMap(floor.floorId, floor.map, state, maps, floor.events)
     const runtimeBgMap = getRuntimeLayer(floor.floorId, 'bgmap', floor.bgmap, state).map((row) =>
       row.map((value) => resolveRuntimeTileValue(value, maps))
     )
@@ -927,7 +966,7 @@ export class GameScene extends Phaser.Scene {
       floor.defaultGround || null,
       collected,
       getTileOpacities(floor.floorId, state),
-      getStairPoints(floor.changeFloor as Record<string, unknown> | undefined)
+      getStairPoints(this.getActiveFloorLinks(floor))
     )
     console.log('[GameScene] TileMapLayer done, rows:', floor.map.length)
 

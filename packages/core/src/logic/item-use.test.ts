@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createInitialState } from '../state/store.js'
-import { resolveItemUse } from './item-use.js'
+import { getFlyDestinations, resolveItemUse } from './item-use.js'
 
 const maps = {
   '0': { cls: 'terrains', id: 'ground' },
@@ -213,33 +213,139 @@ describe('usable legacy items', () => {
   it('applies the fire wand route and removes a sacrificed defense wand', () => {
     const state = context([[0]]).state
     state.hero.atk = 100
-    state.hero.equipment.accessory = 'I358'
+    state.hero.def = 100
+    state.hero.equipment = { artifact: 'I358', armor: 'I361', aura: 'I362' }
     expect(resolveItemUse('I359', { ...context([[0]]), state })).toMatchObject({
       ok: true,
       consume: true,
       effect: {
         type: 'hero-patch',
-        hero: { atk: 120, equipment: { accessory: undefined } },
+        hero: { atk: 120, def: 80, equipment: { armor: 'I361', aura: 'I362' } },
         flags: { 寒冰杖路线: 0, 赤炎杖路线: 1 },
         removeItems: ['I358'],
       },
     })
   })
 
-  it('selects a visited floor for the teleport wand', () => {
+  it('subtracts the sacrificed attack wand while preserving the cold wand bonus', () => {
     const state = context([[0]]).state
-    expect(
-      resolveItemUse('fly', {
-        ...context([[0]]),
-        state,
-        floorIds: ['MT0', 'MT1'],
-        floors: { MT1: { map: [[0]] } },
-        targetFloorId: 'MT1',
-      })
-    ).toMatchObject({
+    state.hero.atk = 100
+    state.hero.def = 80
+    state.hero.equipment = { artifact: 'I357', aura: 'I362' }
+    expect(resolveItemUse('I360', { ...context([[0]]), state })).toMatchObject({
       ok: true,
-      consume: true,
-      effect: { type: 'change-floor', floorId: 'MT1' },
+      effect: {
+        type: 'hero-patch',
+        hero: { atk: 80, def: 120, equipment: { aura: 'I362' } },
+        removeItems: ['I357'],
+      },
+    })
+  })
+
+  it('keeps the teleport wand and selects the staircase based on travel direction', () => {
+    const source = context([[0]])
+    source.state.visitedFloors = ['MT0', 'MT1']
+    const travel = {
+      ...source,
+      floorIds: ['MT0', 'MT1'],
+      floors: {
+        MT0: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        MT1: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+      },
+    }
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'MT1' })).toMatchObject({
+      ok: true,
+      consume: false,
+      effect: { type: 'change-floor', floorId: 'MT1', direction: 'up' },
+    })
+    travel.state.floorId = 'MT1'
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'MT0' })).toMatchObject({
+      ok: true,
+      consume: false,
+      effect: { type: 'change-floor', floorId: 'MT0', direction: 'down' },
+    })
+  })
+
+  it('rejects teleport from a sealed floor or to unvisited and disallowed floors', () => {
+    const source = context([[0]])
+    source.state.visitedFloors = ['MT0', 'MT2']
+    const travel = {
+      ...source,
+      floorIds: ['MT0', 'MT1', 'MT2'],
+      floors: {
+        MT0: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        MT1: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        MT2: { map: [[0]], canFlyFrom: false, canFlyTo: false },
+      },
+    }
+    for (const targetFloorId of ['MT0', 'MT1', 'MT2']) {
+      expect(resolveItemUse('fly', { ...travel, targetFloorId })).toMatchObject({
+        ok: false,
+        consume: false,
+      })
+    }
+    travel.state.floorId = 'MT2'
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'MT0' })).toMatchObject({
+      ok: false,
+      consume: false,
+      message: '当前楼层禁止传送离开',
+    })
+  })
+
+  it('permits a reusable fly after an exit switch, without unlocking entry or unvisited floors', () => {
+    const source = specialContext('SM6', [[0]])
+    source.state.visitedFloors = ['JX9', 'SM6', 'Dark1']
+    const travel = {
+      ...source,
+      floorIds: ['JX9', 'JX10', 'SM6', 'Dark1'],
+      floors: {
+        JX9: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        JX10: { map: [[0]], canFlyFrom: true, canFlyTo: true },
+        SM6: { map: [[0]], canFlyFrom: false, canFlyTo: false },
+        Dark1: { map: [[0]], canFlyFrom: false, canFlyTo: false },
+      },
+    }
+    expect(getFlyDestinations(travel)).toEqual([])
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'JX9' })).toMatchObject({
+      ok: false,
+      message: '当前楼层禁止传送离开',
+    })
+
+    source.state.floorProperties.SM6 = { canFlyFrom: true }
+    expect(getFlyDestinations(travel)).toEqual(['JX9'])
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'JX9' })).toMatchObject({
+      ok: true,
+      consume: false,
+      effect: { type: 'change-floor', floorId: 'JX9', direction: 'down' },
+    })
+    source.state.floorId = 'JX9'
+    expect(getFlyDestinations(travel)).toEqual([])
+    source.state.floorId = 'Dark1'
+    expect(getFlyDestinations(travel)).toEqual([])
+  })
+
+  it('honors explicit false and true destination overrides on visited floors', () => {
+    const source = context([[0]])
+    source.state.visitedFloors = ['MT0', 'MT1', 'MT2']
+    const travel = {
+      ...source,
+      floorIds: ['MT0', 'MT1', 'MT2'],
+      floors: {
+        MT0: { map: [[0]], canFlyFrom: true },
+        MT1: { map: [[0]], canFlyTo: true },
+        MT2: { map: [[0]], canFlyTo: false },
+      },
+    }
+    source.state.floorProperties = {
+      MT1: { canFlyTo: false },
+      MT2: { canFlyTo: true },
+    }
+    expect(getFlyDestinations(travel)).toEqual(['MT2'])
+    source.state.floorProperties.MT0 = { canFlyFrom: false }
+    expect(getFlyDestinations(travel)).toEqual([])
+    expect(resolveItemUse('fly', { ...travel, targetFloorId: 'MT2' })).toMatchObject({
+      ok: false,
+      message: '当前楼层禁止传送离开',
     })
   })
 

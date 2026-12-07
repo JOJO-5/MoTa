@@ -1,6 +1,7 @@
 export type StairLocation = [number, number]
 
 export interface StairMetadata {
+  flyPoint?: unknown
   upFloor?: unknown
   downFloor?: unknown
 }
@@ -41,7 +42,9 @@ export function resolveStairLanding(
       ? asStairLocation(target.downFloor)
       : destinationStair === 'upFloor'
         ? asStairLocation(target.upFloor)
-        : undefined
+        : destinationStair === 'flyPoint'
+          ? asStairLocation(target.flyPoint)
+          : undefined
   if (declaredLanding) return declaredLanding
 
   const targetTile =
@@ -54,4 +57,21 @@ export function resolveStairLanding(
     }
   }
   return undefined
+}
+
+/** A disabled portal stays closed until a legacy show event enables it. */
+export function getActiveFloorLinks<T>(
+  links: Record<string, T> | undefined,
+  events: Record<string, unknown> | undefined,
+  overrides: Record<string, { hidden?: boolean }> | undefined
+): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(links ?? {}).filter(([key]) => {
+      const hidden = overrides?.[key]?.hidden
+      if (hidden === true) return false
+      if (hidden === false) return true
+      const event = events?.[key] as { enable?: boolean } | undefined
+      return event?.enable !== false
+    })
+  )
 }

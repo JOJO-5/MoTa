@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eventMachine } from './event-machine.js'
+import { evaluate } from './expr.js'
 import { dispatch, State, createInitialState } from '../state/store.js'
 import type { Event } from '@modern-mota/data'
 
@@ -20,6 +21,17 @@ describe('eventMachine', () => {
     expect(State.flags.talked).toBe(true)
   })
 
+  it('applies the original status:lv shop command to the visible hero level', () => {
+    const events: Event[] = [
+      { type: 'setValue', name: 'status:lv', operator: '+=', value: '1' },
+      { type: 'setValue', name: 'status:lv', operator: '+=', value: '1' },
+    ]
+    eventMachine.start(events, { floorId: 'MT7', x: 12, y: 12, eventIndex: 0, eventCount: 2 })
+    expect(State.hero.level).toBe(3)
+    expect(evaluate('status:lv')).toBe(3)
+    expect(State.values['status:lv']).toBeUndefined()
+  })
+
   it('handles if/else branching', () => {
     const events: Event[] = [
       {
@@ -31,6 +43,37 @@ describe('eventMachine', () => {
     ]
     eventMachine.start(events, { floorId: 'MT0', x: 6, y: 6, eventIndex: 0, eventCount: 1 })
     expect(State.flags.branch).toBe(true)
+  })
+
+  it('keeps legacy switches local to their event tile and ignores the old shared flag', () => {
+    const witch = { floorId: 'JX24', x: 13, y: 13, eventIndex: 0, eventCount: 1 }
+    const tablet = { floorId: 'SM10', x: 7, y: 1, eventIndex: 0, eventCount: 1 }
+    const otherTile = { ...tablet, y: 2 }
+    const events: Event[] = [
+      {
+        type: 'if',
+        condition: 'switch:A===true',
+        true: [],
+        false: [
+          { type: 'setValue', name: 'switch:A', value: 'true' },
+          { type: 'setValue', name: 'switch:B', value: '2' },
+          { type: 'addValue', name: 'switch:B', value: '1' },
+          { type: 'addValue', name: 'visits', value: '1' },
+        ],
+      },
+    ]
+    dispatch({ type: 'SET_FLAG', name: 'A', value: true })
+    eventMachine.start(events, witch)
+    expect(State.values.visits).toBe(1)
+    expect(evaluate('switch:A', tablet)).not.toBe(true)
+    expect(evaluate('switch:A', otherTile)).not.toBe(true)
+    expect(evaluate('flag:A', tablet)).toBe(true)
+    eventMachine.start(events, tablet)
+    eventMachine.start(events, tablet)
+    expect(State.values.visits).toBe(2)
+    expect(evaluate('switch:A', tablet)).toBe(true)
+    expect(evaluate('switch:B', tablet)).toBe(3)
+    expect(evaluate('switch:A', otherTile)).not.toBe(true)
   })
 
   it('shows tip messages without blocking the event flow', () => {
@@ -402,7 +445,11 @@ describe('eventMachine', () => {
     })
 
     expect(State.ui.modal).toContain('暂无可购买项目（资源不足）')
+    expect(State.ui.modal).toContain('▶ 0. 离开商店（不购买）')
+    expect(State.ui.modal).not.toContain('攻击力3点')
     eventMachine.resume()
+    expect(eventMachine.getState()).toBe('idle')
     expect(State.ui.modal).toBeNull()
+    expect(State.hero.money).toBe(0)
   })
 })

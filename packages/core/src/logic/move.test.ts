@@ -27,11 +27,35 @@ describe('moveHero', () => {
     expect(State.direction).toBe('up')
   })
 
-  it('does not move hero into wall', () => {
+  it('turns toward a wall but does not step into it', () => {
     dispatch({ type: 'SET_POSITION', position: { x: 1, y: 0 } })
     const success = moveHero('right', floor, maps) // 1,0 to 2,0 (tileset wall)
     expect(success).toBe(false)
     expect(State.position).toEqual({ x: 1, y: 0 })
+    expect(State.direction).toBe('right')
+  })
+
+  it('blocks legacy star tiles for walking and pathfinding', () => {
+    const starFloor = {
+      map: [
+        [0, 4, 0],
+        [0, 0, 0],
+      ],
+      cannotMove: {},
+    }
+    const starMaps = { '4': { cls: 'animates', id: 'star' } }
+    const start = { x: 0, y: 0 }
+    dispatch({ type: 'SET_POSITION', position: start })
+
+    expect(moveHero('right', starFloor, starMaps)).toBe(false)
+    expect(State.position).toEqual(start)
+    expect(findPath(start, { x: 1, y: 0 }, starFloor, starMaps)).toBeNull()
+    expect(findPath(start, { x: 2, y: 0 }, starFloor, starMaps)).toEqual([
+      'down',
+      'right',
+      'right',
+      'up',
+    ])
   })
 
   it('does not move hero out of bounds', () => {
