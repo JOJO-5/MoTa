@@ -1,4 +1,4 @@
-import { isSupportedUsableItem, type HeroSnapshot } from '@modern-mota/core'
+import { isSupportedUsableItem, normalizeEquipment, type HeroSnapshot } from '@modern-mota/core'
 
 export interface ItemDefinition {
   cls?: string
@@ -27,6 +27,9 @@ export interface InventoryItemView {
 const SLOT_LABELS = {
   weapon: '武器',
   shield: '盾牌',
+  aura: '灵气',
+  armor: '铠甲',
+  artifact: '神器',
   accessory: '饰品',
 } as const
 
@@ -48,9 +51,10 @@ export function buildInventoryView(
   values: Record<string, number>,
   items: Record<string, ItemDefinition>
 ): { equipment: EquipmentView[]; items: InventoryItemView[] } {
+  const equipped = normalizeEquipment(hero.equipment)
   const equipment = (Object.keys(SLOT_LABELS) as Array<keyof typeof SLOT_LABELS>).flatMap(
     (slot) => {
-      const id = hero.equipment[slot]
+      const id = equipped[slot]
       if (!id) return []
       const text = safeItemText(items[id], '未知装备')
       return [{ id, slot: SLOT_LABELS[slot], ...text }]

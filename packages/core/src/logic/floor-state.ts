@@ -43,17 +43,41 @@ export function resolveRuntimeTileValue(
   return match ? Number(match[0]) : 0
 }
 
+export function isRuntimeFloorEventEnabled(event: unknown, override?: TileOverride): boolean {
+  if (override?.hidden) return false
+  if (Array.isArray(event)) return true
+  const staticallyDisabled = (event as { enable?: boolean } | undefined)?.enable === false
+  // Older saves represented an explicit show by opacity/visibility only.
+  const previouslyShown =
+    override?.hidden === false && override.opacity === 1 && override.map === undefined
+  return override?.eventEnabled ?? (!staticallyDisabled || previouslyShown)
+}
+
 export function getRuntimeMap(
   floorId: string,
   base: number[][],
   state: GameState,
-  maps: Record<string, TileMapInfo> | undefined | null = null
+  maps: Record<string, TileMapInfo> | undefined | null = null,
+  events: Record<string, unknown> = {}
 ): number[][] {
   // Consumed tiles are already hidden by the renderer and ignored on interaction.
   // Remove them from the gameplay map too so hazards and targeting see the same floor.
   const collected = new Set(state.collectedTiles[floorId] ?? [])
+  const overrides = overridesFor(state, floorId)
   return getRuntimeLayer(floorId, 'map', base, state).map((row, y) =>
-    row.map((value, x) => (collected.has(`${x},${y}`) ? 0 : resolveRuntimeTileValue(value, maps)))
+    row.map((value, x) => {
+      const key = `${x},${y}`
+      // A disabled event block is not present until the owning script shows it.
+      // An explicitly replaced block is independent of the old event at that cell.
+      if (
+        collected.has(key) ||
+        (events[key] &&
+          overrides[key]?.map === undefined &&
+          !isRuntimeFloorEventEnabled(events[key], overrides[key]))
+      )
+        return 0
+      return resolveRuntimeTileValue(value, maps)
+    })
   )
 }
 

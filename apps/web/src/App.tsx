@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { GameCanvas } from './components/GameCanvas'
-import { MainMenu } from './components/MainMenu'
+import { MainMenu, type Difficulty } from './components/MainMenu'
 import { Settings } from './components/Settings'
 import { DevTools } from './components/DevTools'
 import { Demo } from './components/Demo'
 import { initTower, listSaves, loadGame } from '@modern-mota/render'
-import { dispatch, eventMachine } from '@modern-mota/core'
+import { dispatch, eventMachine, State } from '@modern-mota/core'
 import './styles/global.css'
 
 export type Screen = 'menu' | 'game' | 'settings' | 'save'
@@ -55,16 +55,21 @@ export function App() {
     .filter((save): save is NonNullable<typeof save> => save !== null)
     .sort((a, b) => b.timestamp - a.timestamp)[0]
 
-  const startNewGame = () => {
+  const startNewGame = (difficulty: Difficulty) => {
     eventMachine.stop()
     dispatch({ type: 'RESET' })
+    dispatch({ type: 'SET_FLAG', name: 'hard', value: difficulty })
     setLoadSlotId(null)
     setScreen('game')
   }
 
   const restartGame = () => {
+    const savedDifficulty = State.flags.hard
     eventMachine.stop()
     dispatch({ type: 'RESET' })
+    if (savedDifficulty === 1 || savedDifficulty === 2 || savedDifficulty === 3) {
+      dispatch({ type: 'SET_FLAG', name: 'hard', value: savedDifficulty })
+    }
     setLoadSlotId(null)
     setLoadError(null)
     setTowerReady(false)

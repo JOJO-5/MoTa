@@ -7,6 +7,10 @@ export interface Position {
   y: number
 }
 
+export type EquipmentSlot = 'weapon' | 'shield' | 'aura' | 'armor' | 'artifact' | 'accessory'
+
+export type HeroEquipment = Partial<Record<EquipmentSlot, string>>
+
 export interface HeroSnapshot {
   hp: number
   hpMax: number
@@ -20,11 +24,7 @@ export interface HeroSnapshot {
   level: number
   keys: Record<string, number>
   items: string[]
-  equipment: {
-    weapon?: string
-    shield?: string
-    accessory?: string
-  }
+  equipment: HeroEquipment
 }
 
 export interface ActorSnapshot {
@@ -64,6 +64,8 @@ export interface TileOverride {
   fgmap?: RuntimeTileValue
   hidden?: boolean
   opacity?: number
+  /** A legacy show event activates a previously disabled tile event. */
+  eventEnabled?: boolean
 }
 
 export interface BattleSnapshot {

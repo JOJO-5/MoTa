@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   gameStore,
   dispatch,
@@ -8,6 +8,7 @@ import {
   interactWithTile,
 } from '../index.js'
 import type { RawItem, RawEnemy } from './tile-interactions.js'
+import { resolveItemUse } from './item-use.js'
 
 const ITEMS: Record<string, RawItem> = {
   yellowKey: { cls: 'tools', name: '黄铜钥匙' },
@@ -85,6 +86,39 @@ describe('tile-interactions', () => {
     dispatch({ type: 'RESET' })
   })
 
+  it.each(['weakWine', 'superWine'])(
+    '%s restores recorded combat weakness exactly once',
+    (wine) => {
+      dispatch({ type: 'SET_HERO', hero: { atk: 257, def: 136 } })
+      const enemy = { name: '邪气骷髅', hp: 1, atk: 0, def: 0, special: [13] }
+      const state = () => gameStore.getState().state
+      battleEnemy('weakSkeleton', { weakSkeleton: enemy })
+      battleEnemy('weakSkeleton', { weakSkeleton: enemy })
+      expect(state().hero).toMatchObject({ atk: 232, def: 123 })
+      pickUpItem('redGem', ITEMS)
+      dispatch({ type: 'SET_FLAG', name: 'poison', value: true })
+      const result = resolveItemUse(wine, { state: state(), map: [], maps: {} })
+      expect(result.ok).toBe(true)
+      if (result.effect?.type !== 'clear-flags') throw new Error('Expected a debuff cure')
+      for (const flag of result.effect.flags) {
+        dispatch({ type: 'SET_FLAG', name: flag, value: false })
+      }
+      expect(state().hero).toMatchObject({ atk: 258, def: 136 })
+      expect(state().flags.weak).toBe(false)
+      expect(state().flags.poison).toBe(wine === 'weakWine')
+      expect(state().values.__weakAtkLoss).toBeUndefined()
+      expect(state().values.__weakDefLoss).toBeUndefined()
+      dispatch({ type: 'SET_FLAG', name: 'weak', value: false })
+      expect(state().hero).toMatchObject({ atk: 258, def: 136 })
+    }
+  )
+
+  it('does not invent stats when clearing weakness without a saved combat deduction', () => {
+    dispatch({ type: 'SET_FLAG', name: 'weak', value: true })
+    dispatch({ type: 'SET_FLAG', name: 'weak', value: false })
+    expect(gameStore.getState().state.hero).toMatchObject({ atk: 10, def: 10 })
+  })
+
   it('picks up a key and increments the counter', () => {
     const result = pickUpItem('yellowKey', ITEMS)
     expect(result?.consumed).toBe(true)
@@ -104,6 +138,29 @@ describe('tile-interactions', () => {
   it('adds potion health beyond the display baseline like the source game', () => {
     pickUpItem('redPotion', ITEMS)
     expect(gameStore.getState().state.hero.hp).toBe(1025)
+  })
+
+  it('stores Holy Water from both a map pickup and a scripted grant without doubling HP', () => {
+    const water = { cls: 'tools', name: '圣灵水', itemEffect: 'core.status.hero.hp *= 2' }
+    const items = { ...ITEMS, superPotion: water }
+    const maps = { '56': { cls: 'items', id: 'superPotion' } }
+    const hp = gameStore.getState().state.hero.hp
+
+    expect(interactWithTile('JX11', 7, 5, 56, maps, items)?.consumed).toBe(true)
+    expect(interactWithTile('JX11', 7, 5, 56, maps, items)).toBeNull()
+    vi.stubGlobal('__towerData', { items })
+    try {
+      eventMachine.start(
+        [{ type: 'setValue', name: 'item:superPotion', operator: '+=', value: '1' }],
+        { floorId: 'JX11', x: 7, y: 5, eventIndex: 0, eventCount: 1 }
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const state = gameStore.getState().state
+    expect(state.hero.hp).toBe(hp)
+    expect(state.hero.items).toContain('superPotion')
+    expect(state.values['item:superPotion']).toBe(2)
   })
 
   it('equips weapons and shields', () => {

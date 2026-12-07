@@ -1,5 +1,5 @@
 import { dispatch, State } from '../state/store.js'
-import { evaluate } from './expr.js'
+import { evaluate, localSwitchKey } from './expr.js'
 import { startBattle, endBattle } from './battle.js'
 import { setLegacyItemCount, type ItemEffectData } from './item-effects.js'
 import type { Event } from '@modern-mota/data'
@@ -66,22 +66,38 @@ function normalizeEventInput(events: Event[] | LegacyEventContainer): Event[] {
   return Array.isArray(events?.data) ? events.data : []
 }
 
+function eventLocation() {
+  return currentContext ?? { floorId: State.floorId, ...State.position }
+}
+
+function evaluateEventExpression(expression: string) {
+  return evaluate(expression, eventLocation())
+}
+
+function flagKey(name: string) {
+  return name.startsWith('switch:') ? localSwitchKey(name.slice(7), eventLocation()) : name.slice(5)
+}
+
 function parseLegacyValue(raw: unknown): unknown {
   if (typeof raw !== 'string') return raw
   const value = raw.trim()
   if (value === 'true') return true
   if (value === 'false') return false
   if (value === 'null') return null
-  const evaluated = evaluate(value)
+  const evaluated = evaluateEventExpression(value)
   return evaluated === null ? value : evaluated
+}
+
+function statKey(name: string): keyof HeroSnapshot {
+  return name === 'status:lv' ? 'level' : (name.slice(7) as keyof HeroSnapshot)
 }
 
 function readLegacyValue(name: string): unknown {
   if (name.startsWith('flag:') || name.startsWith('switch:')) {
-    return State.flags[name.slice(name.indexOf(':') + 1)] ?? 0
+    return State.flags[flagKey(name)] ?? 0
   }
   if (name.startsWith('status:')) {
-    return State.hero[name.slice(7) as keyof HeroSnapshot] ?? 0
+    return State.hero[statKey(name)] ?? 0
   }
   if (name.startsWith('item:')) {
     const itemId = name.slice(5)
@@ -105,11 +121,11 @@ function applyOperator(current: unknown, next: unknown, operator: unknown): unkn
 
 function writeLegacyValue(name: string, value: unknown) {
   if (name.startsWith('flag:') || name.startsWith('switch:')) {
-    dispatch({ type: 'SET_FLAG', name: name.slice(name.indexOf(':') + 1), value })
+    dispatch({ type: 'SET_FLAG', name: flagKey(name), value })
     return
   }
   if (name.startsWith('status:')) {
-    const key = name.slice(7) as keyof HeroSnapshot
+    const key = statKey(name)
     if (
       ['hp', 'hpMax', 'mana', 'manaMax', 'atk', 'def', 'mdef', 'money', 'exp', 'level'].includes(
         key
@@ -245,7 +261,9 @@ type LegacyShop = {
 function renderLegacyText(raw: unknown): string {
   return String(raw ?? '')
     .replace(/^\t?\[[^\]]*\]/, '')
-    .replace(/\$\{([^}]+)\}/g, (_match, expression: string) => String(evaluate(expression) ?? 0))
+    .replace(/\$\{([^}]+)\}/g, (_match, expression: string) =>
+      String(evaluateEventExpression(expression) ?? 0)
+    )
 }
 
 function findLegacyShop(shopId: string): LegacyShop | null {
@@ -294,13 +312,13 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
         break
       }
       case 'if': {
-        const condition = evaluate(String(raw.condition ?? 'false'))
+        const condition = evaluateEventExpression(String(raw.condition ?? 'false'))
         const branch = (condition ? raw.true : raw.false) as Event[] | undefined
         yield* processEvents(branch ?? [], context)
         break
       }
       case 'switch': {
-        const value = evaluate(String(raw.condition ?? ''))
+        const value = evaluateEventExpression(String(raw.condition ?? ''))
         const cases = Array.isArray(raw.caseList)
           ? (raw.caseList as Array<Record<string, unknown>>)
           : []
@@ -314,7 +332,10 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
       case 'while': {
         const data = Array.isArray(raw.data) ? (raw.data as Event[]) : []
         let guard = 0
-        while (Boolean(evaluate(String(raw.condition ?? 'false'))) && guard++ < 1000) {
+        while (
+          Boolean(evaluateEventExpression(String(raw.condition ?? 'false'))) &&
+          guard++ < 1000
+        ) {
           yield* processEvents(data, context)
         }
         break
@@ -453,7 +474,7 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
           break
         }
         const purchaseChoices = (shop.choices ?? [])
-          .filter((choice) => !choice.need || Boolean(evaluate(choice.need)))
+          .filter((choice) => !choice.need || Boolean(evaluateEventExpression(choice.need)))
           .map((choice) => ({
             text: renderLegacyText(choice.text),
             action: Array.isArray(choice.action) ? choice.action : [],
@@ -505,7 +526,7 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
         applyTileOverride(
           String(raw.floorId ?? context.floorId),
           normalizeLocations(raw.loc, context),
-          { hidden: false, opacity: 1 }
+          { hidden: false, opacity: 1, eventEnabled: true }
         )
         break
       }

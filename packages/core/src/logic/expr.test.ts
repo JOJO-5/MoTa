@@ -93,6 +93,42 @@ describe('expression evaluator', () => {
     expect(evaluate('flag:hard===2')).toBe(true)
   })
 
+  it('uses the real key counts for key-recycling shop eligibility', () => {
+    dispatch({ type: 'SET_HERO', hero: { keys: { yellowKey: 2, blueKey: 0, redKey: 1 } } })
+    // A stale legacy item must not stand in for an absent key.
+    dispatch({ type: 'SET_VALUE', name: 'item:greenKey', value: 4 })
+    expect(evaluate('item:yellowKey')).toBe(2)
+    expect(evaluate('item:yellowKey>=1')).toBe(true)
+    expect(evaluate('item:blueKey>=1')).toBe(false)
+    expect(evaluate('item:redKey>=1')).toBe(true)
+    expect(evaluate('item:greenKey>=1')).toBe(false)
+    expect(evaluate("core.hasItem('yellowKey')")).toBe(true)
+    expect(evaluate("core.hasItem('greenKey')")).toBe(false)
+
+    dispatch({ type: 'USE_KEY', keyType: 'redKey' })
+    expect(evaluate('item:redKey>=1')).toBe(false)
+  })
+
+  it('recognizes exact tool counts and does not grant stale, absent or invalid tools', () => {
+    const save = createInitialState('MT0', 6, 6)
+    dispatch({
+      type: 'LOAD_STATE',
+      state: {
+        ...save,
+        hero: { ...save.hero, items: ['book', 'bomb', 'pickaxe'] },
+        values: { 'item:bomb': 3, 'item:pickaxe': 0, 'item:invalidTool': Infinity },
+      },
+    })
+    expect(evaluate('item:book')).toBe(1)
+    expect(evaluate('item:bomb')).toBe(3)
+    expect(evaluate('item:bomb>=2')).toBe(true)
+    expect(evaluate('item:pickaxe>=1')).toBe(false)
+    expect(evaluate("core.hasItem('pickaxe')")).toBe(false)
+    expect(evaluate('item:unknown==0')).toBe(true)
+    expect(evaluate('item:invalidTool>=1')).toBe(false)
+    expect(evaluate("core.hasItem('constructor')")).toBe(false)
+  })
+
   it('supports legacy equipment checks used by the upgrade chain', () => {
     dispatch({ type: 'SET_HERO', hero: { equipment: { weapon: 'sword1' } } })
     expect(evaluate("core.hasEquip('sword1')")).toBe(true)

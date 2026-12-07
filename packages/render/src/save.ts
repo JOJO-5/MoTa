@@ -1,8 +1,8 @@
-import { createInitialState, type GameState } from '@modern-mota/core'
+import { createInitialState, normalizeEquipment, type GameState } from '@modern-mota/core'
 
 const SAVE_KEY_PREFIX = 'modern-mota-save-'
 const MAX_SAVE_SLOTS = 3
-const SAVE_VERSION = 2
+const SAVE_VERSION = 3
 
 export type SaveRuntimeState = 'idle' | 'running' | 'waiting' | 'done' | 'error'
 
@@ -38,7 +38,7 @@ function sanitizeState(raw: unknown): GameState | null {
       ...(hero ?? {}),
       keys: { ...base.hero.keys, ...(hero?.keys ?? {}) },
       items: Array.isArray(hero?.items) ? [...hero.items] : [],
-      equipment: { ...base.hero.equipment, ...(hero?.equipment ?? {}) },
+      equipment: normalizeEquipment(hero?.equipment),
     },
     position: {
       x: typeof position?.x === 'number' ? position.x : base.position.x,

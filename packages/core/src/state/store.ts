@@ -114,9 +114,19 @@ function createStore() {
               s.state.floorProperties[action.floorId] = properties
               break
             }
-            case 'SET_FLAG':
+            case 'SET_FLAG': {
+              if (action.name === 'weak' && action.value === false && s.state.flags.weak === true) {
+                const { __weakAtkLoss: atkLoss, __weakDefLoss: defLoss } = s.state.values
+                // A combat debuff tracks its own deduction; curing it must not erase
+                // equipment and other stat changes acquired while weakened.
+                if (Number.isFinite(atkLoss) && atkLoss > 0) s.state.hero.atk += atkLoss
+                if (Number.isFinite(defLoss) && defLoss > 0) s.state.hero.def += defLoss
+                delete s.state.values.__weakAtkLoss
+                delete s.state.values.__weakDefLoss
+              }
               s.state.flags[action.name] = action.value
               break
+            }
             case 'SET_VALUE':
               s.state.values[action.name] = action.value
               if (action.name.startsWith('item:')) {

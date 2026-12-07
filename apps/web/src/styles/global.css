@@ -40,6 +40,26 @@ body {
   margin-bottom: 40px;
 }
 
+.menu-difficulty {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0 0 0.8rem;
+  color: inherit;
+  font-size: 0.875rem;
+}
+
+.menu-difficulty select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem;
+  color: #f3e5ca;
+  background: #151222;
+  border: 1px solid #75644d;
+  border-radius: 0.35rem;
+  font: inherit;
+}
+
 .menu-buttons {
   display: flex;
   flex-direction: column;

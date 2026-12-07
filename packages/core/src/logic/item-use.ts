@@ -1,3 +1,4 @@
+import { normalizeEquipment } from './equipment.js'
 import type { Direction, GameState, HeroSnapshot, Position, RuntimeTileValue } from '../types.js'
 
 interface ItemMapEntry {
@@ -12,6 +13,7 @@ interface ItemEnemyEntry {
 
 interface ItemDefinition {
   name?: string
+  equip?: { value?: { atk?: number; def?: number } }
 }
 
 export interface ItemUseContext {
@@ -162,14 +164,33 @@ function canBreakWithSpecialPickaxe(context: ItemUseContext, position: Position)
   return entry.id === 'star' || entry.cls === 'tileset'
 }
 
+function flyPermission(
+  { state, floors }: Pick<ItemUseContext, 'state' | 'floors'>,
+  floorId: string,
+  property: 'canFlyFrom' | 'canFlyTo'
+): boolean {
+  const floor = floors?.[floorId]
+  if (!floor) return false
+  const override = state.floorProperties?.[floorId]?.[property]
+  return typeof override === 'boolean' ? override : floor[property] === true
+}
+
+export function canFlyFrom(context: Pick<ItemUseContext, 'state' | 'floors'>): boolean {
+  return flyPermission(context, context.state.floorId, 'canFlyFrom')
+}
+
 export function getFlyDestinations({
   state,
   floors,
   floorIds,
 }: Pick<ItemUseContext, 'state' | 'floors' | 'floorIds'>): string[] {
-  if (!floors?.[state.floorId]?.canFlyFrom || !floorIds?.includes(state.floorId)) return []
+  const context = { state, floors }
+  if (!canFlyFrom(context) || !floorIds?.includes(state.floorId)) return []
   return floorIds.filter(
-    (id) => id !== state.floorId && floors[id]?.canFlyTo && state.visitedFloors.includes(id)
+    (id) =>
+      id !== state.floorId &&
+      state.visitedFloors.includes(id) &&
+      flyPermission(context, id, 'canFlyTo')
   )
 }
 
@@ -347,7 +368,7 @@ export function resolveItemUse(itemId: string, context: ItemUseContext): ItemUse
   }
 
   if (itemId === 'fly') {
-    if (!context.floors?.[context.state.floorId]?.canFlyFrom) {
+    if (!canFlyFrom(context)) {
       return { ok: false, consume: false, message: '当前楼层禁止传送离开' }
     }
     const targetFloorId = context.targetFloorId
@@ -403,8 +424,8 @@ export function resolveItemUse(itemId: string, context: ItemUseContext): ItemUse
   }
 
   if (itemId === 'I359' || itemId === 'I360') {
-    const equipped = context.state.hero.equipment.accessory
-    const equipment = { ...context.state.hero.equipment }
+    const equipment = normalizeEquipment(context.state.hero.equipment)
+    const equipped = equipment.artifact
     const removeItems: string[] = []
     const hero =
       itemId === 'I359'
@@ -414,16 +435,18 @@ export function resolveItemUse(itemId: string, context: ItemUseContext): ItemUse
     if (itemId === 'I359' && equipped === 'I357')
       hero.atk = Math.floor(context.state.hero.atk * 1.5)
     if (itemId === 'I359' && equipped === 'I358') {
-      equipment.accessory = undefined
+      delete equipment.artifact
       removeItems.push('I358')
+      hero.def = context.state.hero.def - (context.items?.I358?.equip?.value?.def ?? 20)
     }
     if (itemId === 'I360' && equipped === 'I358') {
       hero.atk = Math.floor(context.state.hero.atk * 1.2)
       hero.def = Math.floor(context.state.hero.def * 1.8)
     }
     if (itemId === 'I360' && equipped === 'I357') {
-      equipment.accessory = undefined
+      delete equipment.artifact
       removeItems.push('I357')
+      hero.atk = context.state.hero.atk - (context.items?.I357?.equip?.value?.atk ?? 20)
     }
 
     return {

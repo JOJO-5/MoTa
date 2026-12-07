@@ -138,6 +138,8 @@ export function moveHero(
 ): boolean {
   if (State.hero.hp <= 0) return false
   const { position } = State
+  // The original turns before collision; tools use the facing direction.
+  if (State.direction !== direction) dispatch({ type: 'SET_DIRECTION', direction })
   const nextPos: Position = { ...position }
 
   switch (direction) {
@@ -177,7 +179,6 @@ export function moveHero(
   }
 
   dispatch({ type: 'SET_POSITION', position: nextPos })
-  dispatch({ type: 'SET_DIRECTION', direction })
   if (State.flags.poison) {
     dispatch({ type: 'SET_HERO', hero: { hp: Math.max(0, State.hero.hp - 10) } })
   }

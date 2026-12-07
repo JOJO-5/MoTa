@@ -1,6 +1,20 @@
 import jsep from 'jsep'
 import { State } from '../state/store.js'
 
+const LEGACY_KEY_IDS = [
+  'yellowKey',
+  'blueKey',
+  'redKey',
+  'greenKey',
+  'steelKey',
+  'bigKey',
+  'specialKey',
+]
+
+function normalizeCount(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+}
+
 export type ExpressionContext = {
   hero: {
     hp: number
@@ -24,8 +38,15 @@ export type ExpressionContext = {
 
 export function getContext(): ExpressionContext {
   const { hero, flags, values } = State
-  const items: Record<string, number> = {}
+  const items: Record<string, number> = Object.create(null)
+  // Older saves may only have the item list; explicit counts, including zero, take precedence.
   for (const itemId of hero.items) items[itemId] = 1
+  for (const [name, count] of Object.entries(values)) {
+    if (name.startsWith('item:')) items[name.slice(5)] = normalizeCount(count)
+  }
+  // Keys are tracked separately from tools, including legacy keys absent from older saves.
+  for (const itemId of LEGACY_KEY_IDS) items[itemId] = 0
+  for (const [itemId, count] of Object.entries(hero.keys)) items[itemId] = normalizeCount(count)
   // The original mota-js keeps the selected difficulty in core.status.hard,
   // while the exported 2014 events use numeric flag:hard for map branches.
   // The web entry currently starts directly in the tower without a difficulty
@@ -54,7 +75,7 @@ export function getContext(): ExpressionContext {
     flags,
     values,
     items,
-    status: { ...hero },
+    status: { ...hero, lv: hero.level },
     core: { status: { hard } },
   }
 }
@@ -64,7 +85,13 @@ type JsepNode = {
   [key: string]: unknown
 }
 
-function preprocessExpression(expression: string): string {
+export type SwitchLocation = { floorId: string; x: number; y: number }
+
+export function localSwitchKey(name: string, location: SwitchLocation): string {
+  return `__switch:${location.floorId}:${location.x},${location.y}:${name}`
+}
+
+function preprocessExpression(expression: string, location: SwitchLocation): string {
   // Convert mota-js flag/status prefixes to member expressions.
   // Use bracket notation so names like flag:20F打开 are still valid members.
   return expression
@@ -80,14 +107,17 @@ function preprocessExpression(expression: string): string {
             : namespace === 'item'
               ? 'items'
               : 'status'
-        return `${object}[${JSON.stringify(name)}]`
+        return `${object}[${JSON.stringify(namespace === 'switch' ? localSwitchKey(name, location) : name)}]`
       }
     )
 }
 
-export function evaluate(expression: string): number | boolean | string | null {
+export function evaluate(
+  expression: string,
+  location: SwitchLocation = { floorId: State.floorId, ...State.position }
+): number | boolean | string | null {
   const ctx = getContext()
-  const processed = preprocessExpression(expression)
+  const processed = preprocessExpression(expression, location)
   let ast: JsepNode
   try {
     ast = jsep(processed) as JsepNode
@@ -146,6 +176,7 @@ export function evaluate(expression: string): number | boolean | string | null {
         const object = evalNode(node.object as JsepNode) as Record<string, unknown> | null
         const propertyNode = node.property as JsepNode
         const property = node.computed ? evalNode(propertyNode) : propertyNode.name
+        if (typeof property === 'string' && object === ctx.items) return ctx.items[property] ?? 0
         if (
           typeof property === 'string' &&
           object &&
@@ -175,7 +206,7 @@ export function evaluate(expression: string): number | boolean | string | null {
           )
         }
         if (name === 'hasItem') {
-          return State.hero.items.includes(itemId) || Number(State.values[`item:${itemId}`]) > 0
+          return (ctx.items[itemId] ?? 0) > 0
         }
         return null
       }

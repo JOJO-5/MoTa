@@ -37,6 +37,31 @@ describe('save persistence boundaries', () => {
     expect(loadGame(0)?.data.battle).toBeNull()
   })
 
+  it.each([
+    ['I362', 'aura'],
+    ['I361', 'armor'],
+    ['I352', 'artifact'],
+    ['I357', 'artifact'],
+    ['I358', 'artifact'],
+  ] as const)(
+    'migrates legacy accessory %s to %s without double-applying its stats',
+    (id, slot) => {
+      const state = createInitialState('MT28', 10, 10)
+      state.hero.equipment = { weapon: 'sword5', accessory: id }
+      state.hero.atk = 450
+      state.hero.def = 500
+      state.values['item:I361'] = 1
+      localStorage.setItem('modern-mota-save-0', JSON.stringify({ version: 2, data: state }))
+
+      const loaded = loadGame(0)?.data
+      expect(loaded?.hero.equipment).toEqual({ weapon: 'sword5', [slot]: id })
+      expect(loaded?.hero).toMatchObject({ atk: 450, def: 500 })
+      expect(loaded?.values['item:I361']).toBe(1)
+      expect(saveGame(0, loaded!)).toBe(true)
+      expect(loadGame(0)?.data.hero).toEqual(loaded?.hero)
+    }
+  )
+
   it('backfills mana fields when loading a pre-skill save', () => {
     const state = createInitialState('MT1', 7, 13)
     const { mana: _mana, manaMax: _manaMax, ...legacyHero } = state.hero
