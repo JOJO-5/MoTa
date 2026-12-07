@@ -714,6 +714,7 @@ test('tap route detours around lava, asks for risky steps, and stops if the rout
     const save = JSON.parse(localStorage.getItem(key)!)
     save.data.position = { x: 5, y: 6 }
     save.data.hero.hp = 500
+    save.data.hero.atk = 1000
     save.data.hero.keys.yellowKey = 1
     const overrides: Record<string, { map: number }> = {}
     for (let y = 5; y <= 8; y++) {
@@ -731,7 +732,7 @@ test('tap route detours around lava, asks for risky steps, and stops if the rout
   await expect(page.locator('canvas').first()).toBeVisible()
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 5, y: 6 })
 
-  async function act(op: 'detour' | 'close-detour' | 'plan' | 'block' | 'door') {
+  async function act(op: 'detour' | 'close-detour' | 'plan' | 'block' | 'door' | 'attack') {
     await page.evaluate((op) => {
       const win = window as unknown as {
         __gameScene: { navigateToTile: (x: number, y: number) => boolean }
@@ -752,6 +753,10 @@ test('tap route detours around lava, asks for risky steps, and stops if the rout
       }
       if (op === 'door') {
         set(6, 6, 81)
+        win.__gameScene.navigateToTile(6, 6)
+      }
+      if (op === 'attack') {
+        set(6, 6, 202)
         win.__gameScene.navigateToTile(6, 6)
       }
     }, op)
@@ -784,4 +789,8 @@ test('tap route detours around lava, asks for risky steps, and stops if the rout
   await expect(prompt).toContainText('开启黄门：消耗黄钥匙×1')
   await prompt.getByRole('button', { name: '继续前往' }).click()
   await expect.poll(async () => (await state(page))?.tileOverrides.MT0?.['6,6']?.map).toBe(0)
+  await act('attack')
+  await expect.poll(async () => (await state(page))?.floorMsg).toContain('击败')
+  expect((await state(page))?.position).toEqual({ x: 6, y: 6 })
+  await expect(prompt).toBeHidden()
 })

@@ -69,6 +69,31 @@ describe('safe point-to-point routes', () => {
     ])
   })
 
+  it('does not ask again for a selected monster, but warns about other risks en route', () => {
+    const adjacent = context([
+      [1, 1, 1],
+      [0, 3, 1],
+    ])
+    adjacent.state.flags.poison = true
+    const attack = planSafeRoute(start, { x: 1, y: 1 }, adjacent)!
+    expect(summarizeRouteDangers(attack, true)).toEqual([])
+    expect(summarizeRouteDangers(attack, false)).toContain('可能触发战斗：史莱姆')
+
+    const clear = context([
+      [1, 1, 1],
+      [0, 0, 3],
+    ])
+    expect(summarizeRouteDangers(planSafeRoute(start, { x: 2, y: 1 }, clear)!, true)).toEqual([])
+
+    const risky = context([
+      [1, 1, 1],
+      [0, 2, 3],
+    ])
+    expect(summarizeRouteDangers(planSafeRoute(start, { x: 2, y: 1 }, risky)!, true)).toEqual([
+      '熔岩：损失 50 HP',
+    ])
+  })
+
   it('accounts for amulet protection; stops on a newly risky next cell', () => {
     const ctx = context([
       [1, 1, 1],

@@ -177,10 +177,21 @@ export function routeStepStillMatches(step: RouteStep, context: RouteContext): b
   )
 }
 
-export function summarizeRouteDangers(steps: RouteStep[]) {
+export function summarizeRouteDangers(steps: RouteStep[], explicitlyAttacking = false) {
+  // A one-tile tap on a visible enemy expresses the same intent as an arrow-key bump.
+  if (explicitlyAttacking && steps.length === 1) return []
   const risks = new Map<string, number>()
-  for (const step of steps) {
-    for (const risk of step.dangers) risks.set(risk.text, (risks.get(risk.text) ?? 0) + 1)
+  for (const [index, step] of steps.entries()) {
+    for (const risk of step.dangers) {
+      // Consent covers the chosen monster and its own event, not the approach.
+      if (
+        explicitlyAttacking &&
+        index === steps.length - 1 &&
+        (risk.kind === 'enemy' || risk.kind === 'event')
+      )
+        continue
+      risks.set(risk.text, (risks.get(risk.text) ?? 0) + 1)
+    }
   }
   return Array.from(risks, ([label, count]) => (count > 1 ? `${label}（${count} 格）` : label))
 }

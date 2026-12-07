@@ -236,7 +236,8 @@ export class GameScene extends Phaser.Scene {
       this.pathQueue = steps
       this.pathTimer = this.time.delayedCall(90, () => this.runNextPathStep())
     }
-    const risks = summarizeRouteDangers(steps)
+    const explicitlyAttacking = targetEntry?.cls === 'enemys' || targetEntry?.cls === 'enemy48'
+    const risks = summarizeRouteDangers(steps, explicitlyAttacking)
     if (risks.length) {
       const host = this.game.canvas?.parentElement ?? document.body
       this.routePrompt ??= new RoutePrompt(host)
