@@ -18,6 +18,7 @@ import {
   evaluate,
   findPath,
   previewBattle,
+  hasSpecial,
   resolveItemUse,
   getFlyDestinations,
   canFlyFrom,
@@ -29,6 +30,7 @@ import { formatKeyRequirement } from './ui/keys.js'
 import { TILE_SIZE } from './constants.js'
 import { buildRoutePoints } from './path-visual.js'
 import { EnemyGuide, type EnemyGuideEntry } from './enemy-guide.js'
+import { adjacentTargets, describeThreat, floorPalette } from './floor-visual.js'
 
 export class GameScene extends Phaser.Scene {
   private tileMap!: TileMapLayer
@@ -139,6 +141,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryMove(direction: Direction, fromPath = false) {
+    if (this.gameLoop?.panelBlocksBoard) {
+      this.cancelPath()
+      return
+    }
     if (!fromPath) this.cancelPath()
     if (gameStore.getState().state.battle) return
     if (this.enemyGuide?.isVisible()) return
@@ -175,6 +181,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   navigateToTile(x: number, y: number) {
+    if (this.gameLoop?.panelBlocksBoard) return false
     if (!this.currentFloor) return false
     const { state } = gameStore.getState()
     if (
@@ -333,6 +340,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryAction() {
+    if (this.gameLoop?.panelBlocksBoard) return
     if (gameStore.getState().state.battle) return
     if (this.enemyGuide?.isVisible()) return
     if (eventMachine.getState() === 'waiting') {
@@ -689,7 +697,7 @@ export class GameScene extends Phaser.Scene {
     return true
   }
 
-  useItem(itemId: string) {
+  useItem(itemId: string, targetFloorId?: string) {
     this.cancelPath()
     if (!this.currentFloor) return
     const { state } = gameStore.getState()
@@ -718,8 +726,7 @@ export class GameScene extends Phaser.Scene {
     } | null
     if (!towerData) return
 
-    let targetFloorId: string | undefined
-    if (itemId === 'fly') {
+    if (itemId === 'fly' && targetFloorId === undefined) {
       if (!canFlyFrom({ state, floors: towerData.floors })) {
         dispatch({ type: 'SET_UI', ui: { floorMsg: '当前楼层禁止传送离开' } })
         return
@@ -733,16 +740,20 @@ export class GameScene extends Phaser.Scene {
         dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有可传送的已探索楼层' } })
         return
       }
-      const input =
-        typeof window !== 'undefined'
-          ? window.prompt(`输入目标楼层（可选：${choices.join('、')}）`, choices[0])
-          : null
-      if (input === null) return
-      targetFloorId = input.trim()
-      if (!choices.includes(targetFloorId)) {
-        dispatch({ type: 'SET_UI', ui: { floorMsg: '目标楼层不可达，请输入已探索的楼层编号' } })
-        return
-      }
+      const floorChoice = (id: string) => ({
+        id,
+        label: towerData.floors[id]?.title || towerData.floors[id]?.name || id,
+      })
+      const indices = new Map(towerData.main.floorIds.map((id, index) => [id, index]))
+      const currentIndex = indices.get(state.floorId) ?? 0
+      const distance = (id: string) => Math.abs((indices.get(id) ?? currentIndex) - currentIndex)
+      const destinations = choices.sort((a, b) => distance(a) - distance(b)).map(floorChoice)
+      this.gameLoop?.showFlyPicker(floorChoice(state.floorId), destinations, (id) => {
+        if (gameStore.getState().state.floorId !== state.floorId) return
+        // Confirm through the same resolver, so permission and landing rules remain authoritative.
+        this.useItem(itemId, id)
+      })
+      return
     }
 
     const runtimeMap = getRuntimeMap(
@@ -887,6 +898,34 @@ export class GameScene extends Phaser.Scene {
     this.runAutoEvents()
   }
 
+  getNearbyThreat() {
+    const floor = this.currentFloor
+    if (!floor) return undefined
+    if (!floorPalette(floor.floorId)) return null
+    const { state } = gameStore.getState()
+    if (state.battle || state.ui.modal || this.enemyGuide?.isVisible()) return null
+    const tower = (globalThis as Record<string, unknown>).__towerData as {
+      maps: Record<string, { id: string; cls: string }>
+      enemys: Record<string, Enemy>
+    } | undefined
+    if (!tower) return null
+    const map = getRuntimeMap(floor.floorId, floor.map, state, tower.maps, floor.events)
+    const candidates = adjacentTargets(state.position, state.direction).flatMap((point) => {
+      const entry = tower.maps[String(map[point.y]?.[point.x])]
+      if (!entry || !['enemys', 'enemy48'].includes(entry.cls)) return []
+      const enemy = tower.enemys[entry.id]
+      return enemy ? [{ enemy, facing: point.facing }] : []
+    })
+    const target = candidates.find((candidate) => candidate.facing) ??
+      (candidates.length === 1 ? candidates[0] : undefined)
+    if (!target) return null
+    const enemy = state.enemys[target.enemy.id] ?? target.enemy
+    const result = previewBattle(enemy)
+    const fatalAfterBattle = result.outcome === 'victory' &&
+      [19, 29].some((special) => hasSpecial(enemy, special))
+    return { name: enemy.name, ...describeThreat(result, fatalAfterBattle) }
+  }
+
   private showCurrentFloorEnemies(
     runtimeMap: Array<Array<number | string | null>>,
     maps: Record<string, { cls?: string; id?: string }>,
@@ -943,7 +982,7 @@ export class GameScene extends Phaser.Scene {
     const h = floor.height || floor.map.length || 13
     this.cameraSystem = new CameraSystem(this, w, h)
 
-    this.tileMap = new TileMapLayer(this)
+    this.tileMap = new TileMapLayer(this, floor.floorId)
     const state = gameStore.getState().state
     const maps =
       (

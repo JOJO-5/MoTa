@@ -462,10 +462,9 @@ test('MT12 living red priest deals repulse damage but its defeated tile does not
   expect((await state(page))?.hp).toBe(hpAfterBattle)
 })
 
-test('teleport wand survives a round trip and cannot leave a sealed floor', async ({
+test('teleport panel filters choices, cancels and preserves wand travel rules', async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop-chromium')
+}) => {
   await startGame(page)
   await page.getByRole('button', { name: '保存游戏' }).click()
   await page.evaluate(() => {
@@ -490,12 +489,43 @@ test('teleport wand survives a round trip and cannot leave a sealed floor', asyn
     if (await toggle.isVisible()) await toggle.click()
     await expect(wand).toBeVisible()
   }
+  const panel = page.getByRole('dialog', { name: '选择传送楼层' })
+  const confirm = panel.getByRole('button', { name: '确认传送' })
+  const search = panel.getByRole('searchbox', { name: '筛选楼层' })
   async function flyTo(floor: string) {
     await showWand()
-    page.once('dialog', (dialog) => dialog.accept(floor))
     await wand.click()
+    await panel.getByRole('radio', { name: new RegExp(floor + '$') }).check()
+    await expect.poll(async () => (await state(page))?.floorId).not.toBe(floor)
+    await confirm.click()
+    await expect(panel).toBeHidden()
     await expect.poll(async () => (await state(page))?.floorId).toBe(floor)
   }
+  await showWand()
+  await wand.click()
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('radio')).toHaveCount(3)
+  const tileBoxes = await panel.getByRole('radio').evaluateAll((radios) =>
+    radios.map((radio) => {
+      const { x, y, width, height } = radio.getBoundingClientRect()
+      return { x, y, width, height }
+    })
+  )
+  expect(new Set(tileBoxes.map(({ y }) => y)).size).toBe(1)
+  expect(new Set(tileBoxes.map(({ x }) => x)).size).toBe(3)
+  expect(tileBoxes.every(({ width, height }) => width >= 44 && height >= 44)).toBe(true)
+  await expect(panel.getByRole('radio', { name: /MT8$/ })).toHaveCount(0)
+  await expect(confirm).toBeDisabled()
+  await search.fill('MT99')
+  await expect(panel.getByRole('status')).toHaveText('没有匹配的可传送楼层')
+  await search.fill('MT17')
+  await expect(panel.getByRole('radio')).toHaveCount(1)
+  await panel.getByRole('radio', { name: /MT17$/ }).check()
+  await page.keyboard.press('ArrowLeft')
+  expect((await state(page))?.position).toEqual({ x: 1, y: 1 })
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  expect((await state(page))?.floorId).toBe('MT8')
   await flyTo('MT5')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 11, y: 1 })
   await flyTo('MT17')
@@ -505,7 +535,8 @@ test('teleport wand survives a round trip and cannot leave a sealed floor', asyn
   await wand.click()
   await expect.poll(async () => (await state(page))?.floorMsg).toBe('当前楼层禁止传送离开')
   expect((await state(page))?.floorId).toBe('MT10')
-  await expect(wand).toBeVisible()
+  await expect(panel).toBeHidden()
+  await showWand()
 })
 
 async function lateFloorFixture(
@@ -513,12 +544,13 @@ async function lateFloorFixture(
   floor: string,
   x: number,
   y: number,
-  sealFixture = false
+  sealFixture = false,
+  inventoryFixture = false
 ) {
   await startGame(page)
   await page.getByRole('button', { name: '保存游戏' }).click()
   await page.evaluate(
-    ({ floor, x, y, sealFixture }) => {
+    ({ floor, x, y, sealFixture, inventoryFixture }) => {
       const key = 'modern-mota-save-0'
       const raw = localStorage.getItem(key)
       if (!raw) throw new Error('Missing fresh save fixture')
@@ -533,9 +565,13 @@ async function lateFloorFixture(
         save.data.values['item:bomb'] = 1
         save.data.collectedTiles.Dark2 = ['2,8']
       }
+      if (inventoryFixture) {
+        save.data.hero.items = ['cross', 'superPotion']
+        save.data.values['item:superPotion'] = 1
+      }
       localStorage.setItem(key, JSON.stringify(save))
     },
-    { floor, x, y, sealFixture }
+    { floor, x, y, sealFixture, inventoryFixture }
   )
   await page.reload()
   await page.getByRole('button', { name: /继续游戏/ }).click()
@@ -606,4 +642,64 @@ test('Dark2 opens the last seal immediately after the sixth bomb target', async 
   await expect.poll(async () => (await state(page))?.modal).toContain('黑暗大晶石的封印')
   await page.keyboard.press('Enter')
   await expect.poll(async () => (await state(page))?.tileOverrides.Dark2?.['7,6']?.map).toBe(0)
+})
+
+test('mirror tower visual sample shows the nearby boss estimate without fighting', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'JX1', 7, 5)
+  const threat = page.locator('.mota-threat')
+  await expect(threat).toBeVisible()
+  await expect(threat).toContainText('Cardinal')
+  await expect(threat).toContainText('可无伤击败')
+  await expect.poll(async () => (await state(page))?.hp).toBe(100000)
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 5 })
+  await expect.poll(async () => (await state(page))?.battling).toBe(false)
+})
+
+test('pilot inventory switches views and keeps touch play paused until it closes', async ({
+  page,
+}, testInfo) => {
+  await lateFloorFixture(page, 'JX1', 7, 5, false, true)
+  const pilot = page.locator('.mota-hud--pilot')
+  const mobile = testInfo.project.name === 'mobile-pixel-7'
+  const toggle = pilot.getByRole('button', { name: '打开勇者行囊' })
+  if (mobile) await toggle.click()
+  const items = pilot.getByRole('button', { name: '道具', exact: true })
+  const character = pilot.getByRole('button', { name: '角色', exact: true })
+  await expect(items).toHaveAttribute('aria-pressed', 'true')
+  const water = pilot.locator('[data-item-id="superPotion"]')
+  await expect(water).toBeVisible()
+  await expect(pilot.locator('.mota-hud__item').first()).toHaveAttribute(
+    'data-item-id',
+    'superPotion'
+  )
+  await character.click()
+  await expect(water).toBeHidden()
+  await expect(pilot.locator('.mota-hud__vitality')).toContainText('100,000')
+  await expect(pilot.locator('.mota-hud__hp-track')).toHaveCount(0)
+
+  if (mobile) {
+    // Move focus off the panel to exercise the board guard rather than keyboard bubbling.
+    await character.blur()
+    await page.keyboard.press('ArrowUp')
+    expect((await state(page))?.position).toEqual({ x: 7, y: 5 })
+    expect((await state(page))?.hp).toBe(100000)
+    await character.focus()
+    await page.keyboard.press('Escape')
+    await expect(toggle).toBeFocused()
+    await expect(character).toBeHidden()
+    await toggle.click()
+    await pilot.getByRole('button', { name: '关闭行囊' }).tap()
+    await expect(toggle).toBeFocused()
+    await toggle.click()
+  }
+
+  await items.click()
+  await water.press('Enter')
+  await expect.poll(async () => (await state(page))?.hp).toBe(200000)
+  await expect(water).toHaveCount(0)
+  expect((await state(page))?.position).toEqual({ x: 7, y: 5 })
+  if (mobile) await expect(toggle).toBeFocused()
 })

@@ -3,23 +3,42 @@ import type { GameScene } from './scene-transition.js'
 import { UiLayer } from './ui/layer.js'
 import { Hud } from './hud.js'
 import { BattleOverlay } from './battle-overlay.js'
+import { FlyPicker, type FlyFloor } from './ui/fly-picker.js'
+import { floorPalette } from './floor-visual.js'
 
 const FLOOR_MSG_TIMEOUT = 3500
 
 export class GameLoop {
   private uiLayer: UiLayer
   private hud: Hud
+  private flyPicker: FlyPicker
   private battleOverlay: BattleOverlay
   private running: boolean = false
   private lastMsg = ''
   private lastMsgAt = 0
+  private lastSnapshot: ReturnType<typeof gameStore.getState>['state'] | undefined
 
-  constructor(scene: GameScene, container: HTMLElement) {
+  constructor(
+    private readonly scene: GameScene,
+    container: HTMLElement
+  ) {
     this.uiLayer = new UiLayer(container)
-    this.hud = new Hud(container, (itemId) => scene.useItem(itemId))
+    this.hud = new Hud(container, (itemId) => {
+      if (itemId === 'fly') this.hud.dismissCompactInventory()
+      scene.useItem(itemId)
+    })
     this.battleOverlay = new BattleOverlay(container)
+    this.flyPicker = new FlyPicker(container)
     this.running = true
     this.tick()
+  }
+
+  get panelBlocksBoard() {
+    return this.hud.blocksBoard || this.flyPicker.isOpen
+  }
+
+  showFlyPicker(origin: FlyFloor, floors: FlyFloor[], onConfirm: (id: string) => void) {
+    this.flyPicker.open(origin, floors, onConfirm)
   }
 
   private tick = () => {
@@ -32,8 +51,14 @@ export class GameLoop {
     const { state } = gameStore.getState()
     const { hero, ui, floorId, battle } = state
 
-    this.uiLayer.updateHero(hero)
-    this.uiLayer.updateStatus(hero, state.flags)
+    this.uiLayer.updateHero(hero, floorId)
+    this.uiLayer.updateStatus(hero, state.flags, floorId)
+    if (this.lastSnapshot !== state) {
+      const threat = this.scene.getNearbyThreat?.()
+      this.uiLayer.updateThreat(threat ?? null)
+      // Scene creation draws the first UI frame before the loaded floor exists.
+      if (threat !== undefined) this.lastSnapshot = state
+    }
     this.battleOverlay.update(battle, hero, battle ? state.enemys[battle.enemyId] : undefined)
 
     // Show current floor name (e.g. 魔塔 0 层 / 第 1 层)
@@ -41,7 +66,13 @@ export class GameLoop {
       floors: Record<string, { name?: string; title?: string }>
       items?: Record<string, { cls?: string; name?: string; text?: string }>
     } | null
-    this.hud.update(hero, towerData?.items, state.values, state.flags)
+    this.hud.update(
+      hero,
+      towerData?.items,
+      state.values,
+      state.flags,
+      Boolean(floorPalette(floorId))
+    )
     const floor = towerData?.floors?.[floorId]
     this.uiLayer.updateFloorName(floor?.name || floorId)
 
@@ -72,6 +103,7 @@ export class GameLoop {
   stop() {
     this.running = false
     this.uiLayer.destroy()
+    this.flyPicker.destroy()
     this.hud.destroy()
     this.battleOverlay.destroy()
   }

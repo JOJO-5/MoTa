@@ -93,3 +93,31 @@ describe('Hud', () => {
     hud.destroy()
   })
 })
+
+describe('pilot inventory', () => {
+  it('starts on usable tools, switches to real HP, and restores the original UI off the pilot floors', () => {
+    const host = document.createElement('div')
+    const hud = new Hud(host)
+    const hero = createInitialState('MT18', 6, 6).hero
+    hero.hp = 764366
+    hero.items.push('passive', 'fly')
+    const defs = { passive: { name: '旧徽章' }, fly: { name: '楼层传送器' } }
+    hud.update(hero, defs, {}, {}, true)
+
+    const items = host.querySelector<HTMLElement>('.mota-hud__items')!
+    const character = host.querySelector<HTMLElement>('.mota-hud__character')!
+    const statsTab = host.querySelector<HTMLButtonElement>('[data-view="character"]')!
+    expect(character.hidden).toBe(true)
+    expect(items.querySelector('.mota-hud__item')?.textContent).toContain('楼层传送器')
+    statsTab.click()
+    expect(statsTab.getAttribute('aria-pressed')).toBe('true')
+    expect(items.hidden).toBe(true)
+    expect(character.textContent).toContain('764,366')
+    expect(character.querySelector('.mota-hud__hp-track')).toBeNull()
+    hud.update(hero, defs)
+    expect(items.hidden).toBe(false)
+    expect(character.hidden).toBe(false)
+    expect(character.querySelector('.mota-hud__hp-track')).not.toBeNull()
+    hud.destroy()
+  })
+})
