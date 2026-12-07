@@ -513,12 +513,13 @@ async function lateFloorFixture(
   floor: string,
   x: number,
   y: number,
-  sealFixture = false
+  sealFixture = false,
+  inventoryFixture = false
 ) {
   await startGame(page)
   await page.getByRole('button', { name: '保存游戏' }).click()
   await page.evaluate(
-    ({ floor, x, y, sealFixture }) => {
+    ({ floor, x, y, sealFixture, inventoryFixture }) => {
       const key = 'modern-mota-save-0'
       const raw = localStorage.getItem(key)
       if (!raw) throw new Error('Missing fresh save fixture')
@@ -533,9 +534,13 @@ async function lateFloorFixture(
         save.data.values['item:bomb'] = 1
         save.data.collectedTiles.Dark2 = ['2,8']
       }
+      if (inventoryFixture) {
+        save.data.hero.items = ['cross', 'superPotion']
+        save.data.values['item:superPotion'] = 1
+      }
       localStorage.setItem(key, JSON.stringify(save))
     },
-    { floor, x, y, sealFixture }
+    { floor, x, y, sealFixture, inventoryFixture }
   )
   await page.reload()
   await page.getByRole('button', { name: /继续游戏/ }).click()
@@ -620,4 +625,50 @@ test('mirror tower visual sample shows the nearby boss estimate without fighting
   await expect.poll(async () => (await state(page))?.hp).toBe(100000)
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 5 })
   await expect.poll(async () => (await state(page))?.battling).toBe(false)
+})
+
+test('pilot inventory switches views and keeps touch play paused until it closes', async ({
+  page,
+}, testInfo) => {
+  await lateFloorFixture(page, 'JX1', 7, 5, false, true)
+  const pilot = page.locator('.mota-hud--pilot')
+  const mobile = testInfo.project.name === 'mobile-pixel-7'
+  const toggle = pilot.getByRole('button', { name: '打开勇者行囊' })
+  if (mobile) await toggle.click()
+  const items = pilot.getByRole('button', { name: '道具', exact: true })
+  const character = pilot.getByRole('button', { name: '角色', exact: true })
+  await expect(items).toHaveAttribute('aria-pressed', 'true')
+  const water = pilot.locator('[data-item-id="superPotion"]')
+  await expect(water).toBeVisible()
+  await expect(pilot.locator('.mota-hud__item').first()).toHaveAttribute(
+    'data-item-id',
+    'superPotion'
+  )
+  await character.click()
+  await expect(water).toBeHidden()
+  await expect(pilot.locator('.mota-hud__vitality')).toContainText('100,000')
+  await expect(pilot.locator('.mota-hud__hp-track')).toHaveCount(0)
+
+  if (mobile) {
+    // Move focus off the panel to exercise the board guard rather than keyboard bubbling.
+    await character.blur()
+    await page.keyboard.press('ArrowUp')
+    expect((await state(page))?.position).toEqual({ x: 7, y: 5 })
+    expect((await state(page))?.hp).toBe(100000)
+    await character.focus()
+    await page.keyboard.press('Escape')
+    await expect(toggle).toBeFocused()
+    await expect(character).toBeHidden()
+    await toggle.click()
+    await pilot.getByRole('button', { name: '关闭行囊' }).tap()
+    await expect(toggle).toBeFocused()
+    await toggle.click()
+  }
+
+  await items.click()
+  await water.press('Enter')
+  await expect.poll(async () => (await state(page))?.hp).toBe(200000)
+  await expect(water).toHaveCount(0)
+  expect((await state(page))?.position).toEqual({ x: 7, y: 5 })
+  if (mobile) await expect(toggle).toBeFocused()
 })

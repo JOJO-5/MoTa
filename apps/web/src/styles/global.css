@@ -2130,3 +2130,182 @@ button.mota-hud__item:active {
 .mota-msg-box[style*='display: block'] ~ .mota-threat {
   display: none;
 }
+
+/* Inventory interaction pilot: fixed actions, one scroll surface, legible item cards. */
+.mota-hud--pilot {
+  padding: 0;
+  overflow: hidden;
+}
+
+.mota-hud--pilot .mota-hud__body {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  min-height: 0;
+}
+
+.mota-hud__toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #4d493c;
+  background: #111c28;
+}
+
+.mota-hud__views {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mota-hud__toolbar button {
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #b5c4ce;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mota-hud__views button {
+  flex: 1;
+}
+
+.mota-hud__toolbar button[aria-pressed='true'] {
+  border-color: #806b43;
+  background: #363121;
+  color: #ffe2a6;
+}
+
+.mota-hud__toolbar button:focus-visible {
+  outline: 2px solid #82dace;
+  outline-offset: 1px;
+}
+
+.mota-hud__close,
+.mota-hud__backdrop {
+  display: none;
+}
+
+.mota-hud__toolbar[hidden],
+.mota-hud__character[hidden],
+.mota-hud__items[hidden],
+.mota-hud__backdrop[hidden] {
+  display: none;
+}
+
+.mota-hud--pilot .mota-hud__scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  padding: 10px;
+}
+
+.mota-hud--pilot .mota-hud__item-list {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.mota-hud--pilot .mota-hud__item {
+  min-height: 60px;
+  padding-right: 54px;
+}
+
+.mota-hud--pilot .mota-hud__item-heading {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  row-gap: 1px;
+}
+
+.mota-hud--pilot .mota-hud__item-heading b,
+.mota-hud--pilot .mota-hud__vitality-label b {
+  font-size: 13px;
+}
+
+.mota-hud--pilot .mota-hud__item-heading em,
+.mota-hud--pilot .mota-hud__item small,
+.mota-hud--pilot .mota-hud__item-action,
+.mota-hud--pilot .mota-hud__equipment-card small {
+  font-size: 11px;
+  color: #bac9d0;
+}
+
+.mota-hud--pilot .mota-hud__item-action {
+  max-width: 44px;
+  white-space: nowrap;
+  padding-inline: 3px;
+  letter-spacing: 0;
+}
+
+.mota-hud--pilot .mota-hud__item--usable .mota-hud__item-action {
+  color: #9aebdb;
+}
+
+@media (max-width: 760px), (orientation: landscape) and (pointer: coarse) {
+  .mota-hud--pilot {
+    overflow: visible;
+  }
+
+  .mota-hud--pilot .mota-hud__body {
+    display: none;
+    padding: 0;
+    max-height: none;
+  }
+
+  .mota-hud--pilot.mota-hud--open .mota-hud__body {
+    display: flex;
+  }
+
+  .mota-hud--pilot .mota-hud__close {
+    display: block;
+    border-color: #4b5863;
+  }
+
+  .mota-hud--pilot.mota-hud--open .mota-hud__toggle {
+    visibility: hidden;
+  }
+
+  .mota-hud--pilot .mota-hud__backdrop:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 8, 13, 0.64);
+    touch-action: none;
+  }
+}
+
+.mota-hud--pilot .mota-hud__section-label {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.mota-hud--pilot .mota-hud__section-label i,
+.mota-hud__group-label {
+  color: #9babb6;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.mota-hud__group-label {
+  padding-top: 8px;
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .mota-hud--pilot .mota-hud__body {
+    top: calc(env(safe-area-inset-top) + max(64px, 10dvh));
+  }
+}
+
+.mota-hud--pilot .mota-hud__ornament {
+  display: none;
+}

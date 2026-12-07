@@ -3,6 +3,7 @@ import type { GameScene } from './scene-transition.js'
 import { UiLayer } from './ui/layer.js'
 import { Hud } from './hud.js'
 import { BattleOverlay } from './battle-overlay.js'
+import { floorPalette } from './floor-visual.js'
 
 const FLOOR_MSG_TIMEOUT = 3500
 
@@ -24,6 +25,10 @@ export class GameLoop {
     this.battleOverlay = new BattleOverlay(container)
     this.running = true
     this.tick()
+  }
+
+  get inventoryBlocksBoard() {
+    return this.hud.blocksBoard
   }
 
   private tick = () => {
@@ -51,7 +56,13 @@ export class GameLoop {
       floors: Record<string, { name?: string; title?: string }>
       items?: Record<string, { cls?: string; name?: string; text?: string }>
     } | null
-    this.hud.update(hero, towerData?.items, state.values, state.flags)
+    this.hud.update(
+      hero,
+      towerData?.items,
+      state.values,
+      state.flags,
+      Boolean(floorPalette(floorId))
+    )
     const floor = towerData?.floors?.[floorId]
     this.uiLayer.updateFloorName(floor?.name || floorId)
 

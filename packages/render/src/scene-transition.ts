@@ -141,6 +141,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryMove(direction: Direction, fromPath = false) {
+    if (this.gameLoop?.inventoryBlocksBoard) {
+      this.cancelPath()
+      return
+    }
     if (!fromPath) this.cancelPath()
     if (gameStore.getState().state.battle) return
     if (this.enemyGuide?.isVisible()) return
@@ -177,6 +181,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   navigateToTile(x: number, y: number) {
+    if (this.gameLoop?.inventoryBlocksBoard) return false
     if (!this.currentFloor) return false
     const { state } = gameStore.getState()
     if (
@@ -335,6 +340,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryAction() {
+    if (this.gameLoop?.inventoryBlocksBoard) return
     if (gameStore.getState().state.battle) return
     if (this.enemyGuide?.isVisible()) return
     if (eventMachine.getState() === 'waiting') {
