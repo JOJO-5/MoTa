@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createInitialState, dispatch } from '@modern-mota/core'
+import { createInitialState, dispatch, gameStore } from '@modern-mota/core'
 import { GameLoop } from './game-loop.js'
 
 describe('GameLoop battle presentation', () => {
@@ -30,6 +30,7 @@ describe('GameLoop battle presentation', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     loop?.stop()
     loop = null
     delete (globalThis as Record<string, unknown>).__towerData
@@ -42,9 +43,34 @@ describe('GameLoop battle presentation', () => {
 
     const battle = host.querySelector('.mota-battle')
     expect(battle).not.toBeNull()
-    expect(battle?.textContent).toContain('战斗胜利')
+    expect(battle?.getAttribute('data-phase')).toBe('ready')
+    expect(battle?.querySelector('.mota-battle__result')?.textContent).toBe('')
     expect(battle?.querySelector('.mota-battle__enemy-portrait')).not.toBeNull()
     expect(battle?.querySelector('.mota-battle__hero-portrait')).not.toBeNull()
+  })
+
+  it('presents a scripted fight even if the engine settles it before the next frame', () => {
+    vi.useFakeTimers()
+    const renderFrame = vi.fn()
+    vi.stubGlobal('requestAnimationFrame', renderFrame)
+    const host = document.createElement('div')
+    dispatch({ type: 'SET_BATTLE', battle: null })
+    loop = new GameLoop({} as never, host)
+    dispatch({ type: 'SET_BATTLE', battle: { enemyId: 'E398', enemyHp: 0, turns: 4 } })
+    dispatch({ type: 'SET_BATTLE', battle: null })
+
+    renderFrame.mock.calls[0][0]()
+    const battle = host.querySelector<HTMLElement>('.mota-battle')!
+    expect(battle.dataset.mode).toBe('boss')
+    expect(loop.panelBlocksBoard).toBe(true)
+    expect(gameStore.getState().state.battle).toBeNull()
+
+    renderFrame.mock.calls[1][0]()
+    expect(battle.style.display).toBe('flex')
+    vi.advanceTimersByTime(650)
+    expect(battle.dataset.phase).toBe('result')
+    vi.advanceTimersByTime(800)
+    expect(loop.panelBlocksBoard).toBe(false)
   })
 
   it('connects inventory buttons to the active game scene', () => {

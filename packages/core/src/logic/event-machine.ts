@@ -402,9 +402,11 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
         break
       }
       case 'battle': {
-        const enemy = State.enemys?.[String(raw.id ?? '')]
+        const enemyId = String(raw.id ?? '')
+        const enemy = State.enemys?.[enemyId]
         if (enemy) {
-          const battle = startBattle(enemy)
+          // Legacy enemy definitions can omit id; preserve the script's identity for the overlay.
+          const battle = startBattle(enemy, enemyId)
           endBattle()
           if (battle.outcome !== 'victory') {
             dispatch({

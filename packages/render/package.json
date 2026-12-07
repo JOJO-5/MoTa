@@ -17,5 +17,9 @@
   },
   "devDependencies": {
     "vitest": "^1.4.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./battle-preference": "./src/battle-preference.ts"
   }
 }
