@@ -16,7 +16,6 @@ import {
   resolveRuntimeTileValue,
   getTileOpacities,
   evaluate,
-  findPath,
   previewBattle,
   hasSpecial,
   resolveItemUse,
@@ -28,7 +27,9 @@ import { GameLoop } from './game-loop.js'
 import { getActiveFloorLinks, getStairPoints, resolveStairLanding } from './floor-transition.js'
 import { formatKeyRequirement } from './ui/keys.js'
 import { TILE_SIZE } from './constants.js'
-import { buildRoutePoints } from './path-visual.js'
+import { getRouteDoorKey, planSafeRoute, routeStepStillMatches, summarizeRouteDangers,
+  type RouteContext, type RouteMapEntry, type RouteStep } from './safe-route.js'
+import { RoutePrompt } from './ui/route-prompt.js'
 import { EnemyGuide, type EnemyGuideEntry } from './enemy-guide.js'
 import { adjacentTargets, describeThreat, floorPalette } from './floor-visual.js'
 
@@ -40,7 +41,8 @@ export class GameScene extends Phaser.Scene {
   private gameLoop: GameLoop | null = null
   private unsubscribers: (() => void)[] = []
   private currentFloor: Floor | null = null
-  private pathQueue: Direction[] = []
+  private pathQueue: RouteStep[] = []
+  private routePrompt: RoutePrompt | null = null
   private pathTimer: Phaser.Time.TimerEvent | null = null
   private pathGuide: Phaser.GameObjects.Container | null = null
   private pathGuideTween: Phaser.Tweens.Tween | null = null
@@ -141,6 +143,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryMove(direction: Direction, fromPath = false) {
+    if (this.routePrompt?.isOpen) return
     if (this.gameLoop?.panelBlocksBoard) {
       this.cancelPath()
       return
@@ -180,43 +183,66 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  navigateToTile(x: number, y: number) {
-    if (this.gameLoop?.panelBlocksBoard) return false
-    if (!this.currentFloor) return false
+  private routeContext(): RouteContext | null {
+    const floor = this.currentFloor
+    if (!floor) return null
     const { state } = gameStore.getState()
-    if (
-      state.battle ||
-      state.ui.modal ||
-      this.enemyGuide?.isVisible() ||
-      eventMachine.getState() === 'waiting'
-    )
-      return false
-    const towerData = (globalThis as Record<string, unknown>)['__towerData'] as {
-      maps: Record<
-        string,
-        { cls: string; id: string; canPass?: boolean; trigger?: string; doorInfo?: unknown }
-      >
+    const data = (globalThis as Record<string, unknown>).__towerData as {
+      maps?: Record<string, RouteMapEntry>
+      enemys?: RouteContext['enemies']
     } | null
-    const maps = towerData?.maps ?? {}
-    const runtimeFloor = {
-      ...this.currentFloor,
-      changeFloor: this.getActiveFloorLinks(this.currentFloor),
-      map: getRuntimeMap(this.currentFloor.floorId, this.currentFloor.map, state, maps, this.currentFloor.events),
+    const maps = data?.maps ?? {}
+    return {
+      state,
+      maps,
+      enemies: Object.keys(state.enemys).length ? state.enemys : (data?.enemys ?? {}),
+      floor: {
+        ...floor,
+        changeFloor: this.getActiveFloorLinks(floor),
+        map: getRuntimeMap(floor.floorId, floor.map, state, maps, floor.events),
+      },
     }
-    const targetTile = runtimeFloor.map[y]?.[x]
-    const targetEntry = targetTile === undefined ? undefined : maps[String(targetTile)]
-    const path = findPath(state.position, { x, y }, runtimeFloor, maps, {
-      allowBlockedTarget: targetEntry?.trigger === 'openDoor',
-    })
-    if (!path) {
+  }
+
+  navigateToTile(x: number, y: number) {
+    if (this.routePrompt?.isOpen || this.gameLoop?.panelBlocksBoard) return false
+    const context = this.routeContext()
+    if (!context) return false
+    const { state, floor, maps } = context
+    if (state.battle || state.ui.modal || this.enemyGuide?.isVisible() || eventMachine.getState() === 'waiting')
+      return false
+
+    this.cancelPath()
+    const targetEntry = maps[String(floor.map[y]?.[x])]
+    if (targetEntry?.trigger === 'openDoor' && !floor.changeFloor?.[`${x},${y}`]) {
+      const required = getRouteDoorKey(targetEntry, state)
+      if (required && (state.hero.keys[required[0]] ?? 0) < required[1]) {
+        dispatch({ type: 'SET_UI', ui: { floorMsg: formatKeyRequirement(...required) } })
+        return false
+      }
+    }
+    const steps = planSafeRoute(state.position, { x, y }, context)
+    if (!steps) {
       dispatch({ type: 'SET_UI', ui: { floorMsg: '这里无法到达' } })
       return false
     }
-
-    this.cancelPath()
-    this.pathQueue = path
-    this.renderPathGuide(state.position, path)
-    this.pathTimer = this.time.delayedCall(90, () => this.runNextPathStep())
+    if (!steps.length) return true
+    this.renderPathGuide(state.position, steps)
+    const start = () => {
+      if (gameStore.getState().state.floorId !== state.floorId) {
+        this.cancelPath()
+        return
+      }
+      this.pathQueue = steps
+      this.pathTimer = this.time.delayedCall(90, () => this.runNextPathStep())
+    }
+    const explicitlyAttacking = targetEntry?.cls === 'enemys' || targetEntry?.cls === 'enemy48'
+    const risks = summarizeRouteDangers(steps, explicitlyAttacking)
+    if (risks.length) {
+      const host = this.game.canvas?.parentElement ?? document.body
+      this.routePrompt ??= new RoutePrompt(host)
+      this.routePrompt.open(risks, (confirmed) => confirmed ? start() : this.cancelPath())
+    } else start()
     return true
   }
 
@@ -237,16 +263,22 @@ export class GameScene extends Phaser.Scene {
 
   private runNextPathStep() {
     this.pathTimer = null
-    const direction = this.pathQueue.shift()
-    if (!direction || !this.currentFloor) {
+    const step = this.pathQueue.shift()
+    if (!step || !this.currentFloor) {
       this.clearPathGuide()
       return
     }
 
-    const before = gameStore.getState().state
+    const context = this.routeContext()
+    if (!context || !routeStepStillMatches(step, context)) {
+      this.cancelPath()
+      dispatch({ type: 'SET_UI', ui: { floorMsg: '路线有变化，已停止。请重新点选目的地。' } })
+      return
+    }
+    const before = context.state
     const floorId = before.floorId
     const position = { ...before.position }
-    this.tryMove(direction, true)
+    this.tryMove(step.direction, true)
     const after = gameStore.getState().state
     const moved = after.position.x !== position.x || after.position.y !== position.y
     if (
@@ -254,6 +286,7 @@ export class GameScene extends Phaser.Scene {
       after.floorId !== floorId ||
       after.battle ||
       after.ui.modal ||
+      step.dangers.some(({ kind }) => kind === 'enemy' || kind === 'event') ||
       eventMachine.getState() === 'waiting'
     ) {
       this.cancelPath()
@@ -267,9 +300,8 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private renderPathGuide(start: { x: number; y: number }, path: Direction[]) {
+  private renderPathGuide(start: { x: number; y: number }, points: RouteStep[]) {
     this.clearPathGuide()
-    const points = buildRoutePoints(start, path)
     if (points.length === 0) return
 
     const route = this.add.graphics()
@@ -293,6 +325,12 @@ export class GameScene extends Phaser.Scene {
     for (const point of points) {
       const x = center(point.x)
       const y = center(point.y)
+      if (point.dangers.length) {
+        route.fillStyle(0x5f1b23, 0.34)
+        route.fillRoundedRect(x - 13, y - 13, 26, 26, 4)
+        route.lineStyle(2.5, 0xff8374, 1)
+        route.strokeRoundedRect(x - 13, y - 13, 26, 26, 4)
+      }
       const vector = {
         x: point.direction === 'left' ? -1 : point.direction === 'right' ? 1 : 0,
         y: point.direction === 'up' ? -1 : point.direction === 'down' ? 1 : 0,
@@ -314,7 +352,7 @@ export class GameScene extends Phaser.Scene {
     target.lineStyle(1, 0x5b381b, 0.95)
     target.strokeRect(-14, -14, 28, 28)
 
-    this.pathGuide = this.add.container(0, 0, [route, target]).setDepth(3)
+    this.pathGuide = this.add.container(0, 0, [route, target]).setDepth(8)
     this.pathGuideTween = this.tweens.add({
       targets: target,
       alpha: { from: 0.58, to: 1 },
@@ -333,6 +371,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private cancelPath() {
+    this.routePrompt?.close()
     this.pathTimer?.remove(false)
     this.pathTimer = null
     this.pathQueue = []
@@ -340,7 +379,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryAction() {
-    if (this.gameLoop?.panelBlocksBoard) return
+    if (this.routePrompt?.isOpen || this.gameLoop?.panelBlocksBoard) return
     if (gameStore.getState().state.battle) return
     if (this.enemyGuide?.isVisible()) return
     if (eventMachine.getState() === 'waiting') {
@@ -385,13 +424,7 @@ export class GameScene extends Phaser.Scene {
     const doorInfo = entry?.doorInfo as { keys?: Record<string, number> } | undefined
     if (!entry || entry.trigger !== 'openDoor' || !doorInfo) return
 
-    // Legacy MagicKey opens iron doors without spending itself or a steel key.
-    const hasMagicKey =
-      state.hero.items.includes('MagicKey') || Number(state.values['item:MagicKey']) > 0
-    const required =
-      entry.id === 'steelDoor' && hasMagicKey
-        ? undefined
-        : Object.entries(doorInfo.keys ?? {}).find(([, count]) => count > 0)
+    const required = getRouteDoorKey(entry, state)
     if (required && (state.hero.keys[required[0]] ?? 0) < required[1]) {
       dispatch({ type: 'SET_UI', ui: { floorMsg: formatKeyRequirement(required[0], required[1]) } })
       return
@@ -662,6 +695,8 @@ export class GameScene extends Phaser.Scene {
     this.keyboardInput = null
     this.input.off('pointerdown', this.handlePointerDown, this)
     this.cancelPath()
+    this.routePrompt?.destroy()
+    this.routePrompt = null
     this.enemyGuide?.hide()
     this.enemyGuide = null
     this.gameLoop?.stop()

@@ -2922,3 +2922,67 @@ button.mota-hud__item:active {
   border-color: #efcb82;
   color: #ffe4ab;
 }
+
+.mota-route-prompt {
+  position: fixed;
+  inset: auto 0 max(12px, env(safe-area-inset-bottom)) 0;
+  margin: 0 auto;
+  width: min(400px, calc(100vw - 20px));
+  max-height: 52dvh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #a8625c;
+  border-radius: 6px;
+  background: #161d28;
+  color: #f4e9e7;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.65);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.mota-route-prompt::backdrop {
+  background: rgba(4, 8, 14, 0.34);
+}
+
+.mota-route-prompt h2 {
+  color: #ffbeaf;
+  font-size: 17px;
+}
+
+.mota-route-prompt p,
+.mota-route-prompt ul {
+  margin: 4px 0 7px;
+}
+
+.mota-route-prompt ul {
+  padding-left: 20px;
+}
+
+.mota-route-prompt > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.mota-route-prompt button {
+  min-height: 44px;
+  min-width: 58px;
+  padding-inline: 10px;
+  border: 1px solid #636675;
+  border-radius: 4px;
+  background: #253140;
+  color: #eff6f8;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mota-route-prompt [data-continue] {
+  background: #512a30;
+  border-color: #af6963;
+  color: #ffe0db;
+}
+
+.mota-route-prompt button:focus-visible {
+  outline: 2px solid #f5cc84;
+  outline-offset: 1px;
+}

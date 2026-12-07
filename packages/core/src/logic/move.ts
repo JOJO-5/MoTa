@@ -86,7 +86,7 @@ export function findPath(
   target: Position,
   floor: Pick<Floor, 'map' | 'cannotMove' | 'changeFloor'>,
   maps?: Record<string, MapBlockInfo> | null,
-  options: { allowBlockedTarget?: boolean } = {}
+  options: { allowBlockedTarget?: boolean; avoidStep?: (position: Position, isTarget: boolean) => boolean } = {}
 ): Direction[] | null {
   const rows = floor.map.length
   const cols = floor.map[0]?.length ?? 0
@@ -120,6 +120,7 @@ export function findPath(
       const isStair = floor.changeFloor?.[key] != null
       const blocked = !isStair && isBlocked(floor.map[next.y][next.x], maps)
       if (blocked && !(isTarget && options.allowBlockedTarget)) continue
+      if (options.avoidStep?.(next, isTarget)) continue
 
       const path = [...current.path, direction]
       if (isTarget) return path
