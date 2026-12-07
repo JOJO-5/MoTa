@@ -4,7 +4,6 @@ import { UiLayer } from './ui/layer.js'
 import { Hud } from './hud.js'
 import { BattleOverlay } from './battle-overlay.js'
 import { FlyPicker, type FlyFloor } from './ui/fly-picker.js'
-import { floorPalette } from './floor-visual.js'
 
 const FLOOR_MSG_TIMEOUT = 3500
 
@@ -83,13 +82,8 @@ export class GameLoop {
       floors: Record<string, { name?: string; title?: string }>
       items?: Record<string, { cls?: string; name?: string; text?: string }>
     } | null
-    this.hud.update(
-      hero,
-      towerData?.items,
-      state.values,
-      state.flags,
-      Boolean(floorPalette(floorId))
-    )
+    // The backpack is a common HUD, not part of the two-floor art pilot.
+    this.hud.update(hero, towerData?.items, state.values, state.flags, true)
     const floor = towerData?.floors?.[floorId]
     this.uiLayer.updateFloorName(floor?.name || floorId)
 
