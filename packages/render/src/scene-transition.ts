@@ -324,6 +324,12 @@ export class GameScene extends Phaser.Scene {
     for (const point of points) {
       const x = center(point.x)
       const y = center(point.y)
+      if (point.dangers.length) {
+        route.fillStyle(0x5f1b23, 0.34)
+        route.fillRoundedRect(x - 13, y - 13, 26, 26, 4)
+        route.lineStyle(2.5, 0xff8374, 1)
+        route.strokeRoundedRect(x - 13, y - 13, 26, 26, 4)
+      }
       const vector = {
         x: point.direction === 'left' ? -1 : point.direction === 'right' ? 1 : 0,
         y: point.direction === 'up' ? -1 : point.direction === 'down' ? 1 : 0,
@@ -345,7 +351,7 @@ export class GameScene extends Phaser.Scene {
     target.lineStyle(1, 0x5b381b, 0.95)
     target.strokeRect(-14, -14, 28, 28)
 
-    this.pathGuide = this.add.container(0, 0, [route, target]).setDepth(3)
+    this.pathGuide = this.add.container(0, 0, [route, target]).setDepth(8)
     this.pathGuideTween = this.tweens.add({
       targets: target,
       alpha: { from: 0.58, to: 1 },
