@@ -23,14 +23,17 @@ export function formatKeyCounts(keys: Record<string, number>): string {
   return KEY_LABELS.map(([id, label]) => `${label}${keys[id] ?? 0}`).join(' ')
 }
 
-export function renderKeyIcons(keys: Record<string, number>, detail = false): string {
-  const chips = KEY_LABELS.map(([id, label]) => {
+export function renderKeyIcons(keys: Record<string, number>, detail = false, quick = false): string {
+  const labels = quick
+    ? [...KEY_LABELS.filter(([id], index) => index < 3 || keys[id] > 0), ...(keys.MagicKey > 0 ? [['MagicKey', '魔']] : [])]
+    : KEY_LABELS
+  const chips = labels.map(([id, label]) => {
     const value = keys[id]
     const count = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0
     return `<span class="mota-key-chip${count === 0 ? ' mota-key-chip--empty' : ''}" role="img" aria-label="${KEY_NAMES[id]} ${count} 把" title="${KEY_NAMES[id]}">
       ${itemIcon(id, detail ? 24 : 16, label)}
       ${detail ? `<span class="mota-key-chip__name">${KEY_NAMES[id]}</span>` : ''}
-      <b>${count}</b>
+      <b>${quick && count > 99 ? '99+' : count}</b>
     </span>`
   }).join('')
   return `<span class="mota-key-rack${detail ? ' mota-key-rack--detail' : ''}">${chips}</span>`

@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { MAP_HERO_TEXTURE } from './sprite.js'
 import { SHEET_CONFIG, type SpriteSheetKey } from './icons.js'
 import { getLegacyFallbackAssetPath, LEGACY_FALLBACK_TEXTURE_KEY } from './fallback.js'
 
@@ -61,7 +62,10 @@ export class BootScene extends Phaser.Scene {
     // from the warm amber masonry used by the blocking wall texture.
     this.load.image('modern-floor-texture', `${CONTENT_BASE}/materials/modern-floor-texture-v2.png`)
     this.load.image('modern-wall-texture', `${CONTENT_BASE}/materials/modern-wall-texture-v3.png`)
-    this.load.image('modern-hero', `${CONTENT_BASE}/materials/modern-hero-v3.png`)
+    this.load.spritesheet(MAP_HERO_TEXTURE, `${CONTENT_BASE}/materials/map-hero-four-way-v1.png`, {
+      frameWidth: 64,
+      frameHeight: 64,
+    })
     this.load.spritesheet('modern-enemies', `${CONTENT_BASE}/materials/modern-enemies-v1.png`, {
       frameWidth: 256,
       frameHeight: 256,

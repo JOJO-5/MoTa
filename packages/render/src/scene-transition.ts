@@ -142,6 +142,10 @@ export class GameScene extends Phaser.Scene {
     loadFloorFromState()
   }
 
+  get blocksQuickbar() {
+    return Boolean(this.routePrompt?.isOpen || this.enemyGuide?.isVisible() || eventMachine.getState() === 'waiting')
+  }
+
   tryMove(direction: Direction, fromPath = false) {
     if (this.routePrompt?.isOpen) return
     if (this.gameLoop?.panelBlocksBoard) {

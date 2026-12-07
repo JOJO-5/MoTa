@@ -3103,3 +3103,88 @@ button.mota-hud__item:active {
   outline: 2px solid #f5cc84;
   outline-offset: 1px;
 }
+
+/* A pocket-sized rail: keys are read-only; only obtained, reusable tools have buttons. */
+.mota-quickbar {
+  display: none;
+}
+
+@media (max-width: 760px), (orientation: landscape) and (pointer: coarse) {
+  .mota-quickbar {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 8px;
+    width: min(480px, calc(100vw - 16px));
+    min-height: 46px;
+    margin-top: 4px;
+    padding: 0 7px;
+    flex: 0 0 auto;
+    border: 1px solid #564830;
+    border-radius: 8px;
+    background: #101923;
+  }
+
+  .mota-quickbar__keys {
+    min-width: 0;
+    padding: 4px 0;
+  }
+
+  .mota-quickbar__keys .mota-key-rack {
+    display: flex;
+    gap: 3px 5px;
+  }
+
+  .mota-quickbar__keys .mota-key-chip {
+    min-width: 23px;
+    padding: 2px;
+    border: 1px solid #344252;
+    border-radius: 4px;
+    background: #172433;
+  }
+
+  .mota-quickbar__tools {
+    display: flex;
+    gap: 3px;
+    flex: 0 0 auto;
+  }
+
+  .mota-quickbar__tools button:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 4px;
+    border: 1px solid #635235;
+    border-radius: 5px;
+    background: #232117;
+    color: #ffe6ad;
+    font: inherit;
+    font-size: 11px;
+    touch-action: manipulation;
+  }
+
+  .mota-quickbar__tools button:disabled { opacity: 0.5; }
+  .mota-quickbar__tools button:focus-visible { outline: 2px solid #ffe3a3; outline-offset: -2px; }
+  .game-screen .mota-status > .mota-status__keys { display: none; }
+  .mobile-controls { margin-top: 4px; }
+}
+
+@media (orientation: landscape) and (pointer: coarse) and (min-width: 500px) {
+  .mota-quickbar {
+    position: absolute;
+    right: var(--landscape-right);
+    bottom: calc(var(--landscape-bottom) + 68px);
+    flex-direction: column;
+    align-items: stretch;
+    width: 134px;
+    margin: 0;
+    padding: 4px;
+  }
+
+  .mota-quickbar__tools { justify-content: flex-end; }
+  .mobile-controls { margin-top: 0; }
+}

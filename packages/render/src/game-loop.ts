@@ -4,6 +4,7 @@ import { UiLayer } from './ui/layer.js'
 import { Hud } from './hud.js'
 import { BattleOverlay } from './battle-overlay.js'
 import { FlyPicker, type FlyFloor } from './ui/fly-picker.js'
+import { Quickbar } from './ui/quickbar.js'
 
 const FLOOR_MSG_TIMEOUT = 3500
 
@@ -11,6 +12,7 @@ export class GameLoop {
   private uiLayer: UiLayer
   private hud: Hud
   private flyPicker: FlyPicker
+  private quickbar?: Quickbar
   private battleOverlay: BattleOverlay
   private pendingBattle: BattleSnapshot | null = null
   private unsubscribe: () => void
@@ -30,6 +32,13 @@ export class GameLoop {
     })
     this.battleOverlay = new BattleOverlay(container)
     this.flyPicker = new FlyPicker(container)
+    const quickbarHost = container.parentElement?.querySelector<HTMLElement>('[data-mota-quickbar]')
+    if (quickbarHost) this.quickbar = new Quickbar(quickbarHost, (id) => {
+      const { state } = gameStore.getState()
+      if (!this.panelBlocksBoard && !this.scene.blocksQuickbar && !this.pendingBattle && !state.ui.modal && !state.battle && state.hero.hp > 0) {
+        scene.useItem(id)
+      }
+    })
     this.unsubscribe = gameStore.subscribe((next, prev) => {
       const { state } = next
       if (prev.state.floorId !== state.floorId) {
@@ -84,6 +93,7 @@ export class GameLoop {
     } | null
     // The backpack is a common HUD, not part of the two-floor art pilot.
     this.hud.update(hero, towerData?.items, state.values, state.flags, true)
+    this.quickbar?.update(hero, state.values, Boolean(ui.modal || battle || this.panelBlocksBoard || this.scene.blocksQuickbar || hero.hp <= 0))
     const floor = towerData?.floors?.[floorId]
     this.uiLayer.updateFloorName(floor?.name || floorId)
 
@@ -115,6 +125,7 @@ export class GameLoop {
     this.running = false
     this.unsubscribe()
     this.uiLayer.destroy()
+    this.quickbar?.destroy()
     this.flyPicker.destroy()
     this.hud.destroy()
     this.battleOverlay.destroy()

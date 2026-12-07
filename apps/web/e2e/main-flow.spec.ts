@@ -861,3 +861,84 @@ test('a fresh game shows the same grid backpack at the entrance and after climbi
   await expect.poll(async () => (await state(page))?.floorId).toBe('MT1')
   await assertBackpack()
 })
+
+test('phone quickbar exposes held tools without opening the full backpack', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-pixel-7')
+  await startGame(page)
+  const bar = page.getByRole('complementary', { name: '地图快捷栏' })
+  const book = bar.getByRole('button', { name: '查看怪物手册' })
+  const fly = bar.getByRole('button', { name: '打开楼层传送' })
+  const bag = page.getByRole('button', { name: '打开勇者行囊' })
+  await expect(bar).toBeVisible()
+  await expect(bar.getByRole('img', { name: /黄钥匙/ })).toBeVisible()
+  await expect(book).toBeHidden()
+  await expect(fly).toBeHidden()
+
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const save = JSON.parse(localStorage.getItem(key)!)
+    save.floorId = save.data.floorId = 'MT8'
+    save.data.position = { x: 1, y: 1 }
+    save.data.visitedFloors = ['MT5', 'MT8']
+    save.data.hero.items = ['book', 'fly', 'bomb']
+    save.data.hero.keys = { yellowKey: 5, blueKey: 2, redKey: 1 }
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT8')
+  await expect(bag).toHaveAttribute('aria-expanded', 'false')
+  await expect(bar.getByRole('img', { name: '黄钥匙 5 把' })).toBeVisible()
+  await expect(bar.getByRole('button')).toHaveCount(2)
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  const board = (await page.locator('canvas').first().boundingBox())!
+  const narrow = (await bar.boundingBox())!
+  expect(narrow.x).toBeGreaterThanOrEqual(0)
+  expect(narrow.x + narrow.width).toBeLessThanOrEqual(320)
+  expect(narrow.y).toBeGreaterThanOrEqual(board.y + board.height - 1)
+
+  await book.tap()
+  await expect(page.locator('.mota-enemy-guide')).toBeVisible()
+  await expect(fly).toBeDisabled()
+  await page.getByRole('button', { name: '关闭怪物档案' }).tap()
+  await expect(page.locator('.mota-enemy-guide')).toBeHidden()
+  await expect(fly).toBeEnabled()
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  const wideBoard = (await page.locator('canvas').first().boundingBox())!
+  const wideBar = (await bar.boundingBox())!
+  expect(wideBar.x).toBeGreaterThanOrEqual(wideBoard.x + wideBoard.width - 1)
+  expect(wideBar.y + wideBar.height).toBeLessThan(390)
+  await fly.tap()
+  const picker = page.getByRole('dialog', { name: '选择传送楼层' })
+  await expect(picker).toBeVisible()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT8')
+  await picker.getByRole('radio', { name: /MT5$/ }).check()
+  await picker.getByRole('button', { name: '确认传送' }).tap()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT5')
+})
+
+test('map hero changes art when facing all four directions', async ({ page }, testInfo) => {
+  await startGame(page)
+  const readFrame = () => page.evaluate(() => {
+    const win = window as unknown as { __gameScene: { heroSprite: {
+      sprite: { texture: { key: string }; frame: { name: string | number } }
+    } } }
+    const sprite = win.__gameScene.heroSprite.sprite
+    return { texture: sprite.texture.key, frame: Number(sprite.frame.name) }
+  })
+  const touch = testInfo.project.name === 'mobile-pixel-7'
+  for (const [label, key, frame] of [
+    ['向右移动', 'ArrowRight', 2],
+    ['向上移动', 'ArrowUp', 3],
+    ['向左移动', 'ArrowLeft', 1],
+    ['向下移动', 'ArrowDown', 0],
+  ] as const) {
+    if (touch) await page.getByRole('button', { name: label }).tap()
+    else await page.keyboard.press(key)
+    await expect.poll(readFrame).toEqual({ texture: 'map-hero-four-way', frame })
+    if (!touch) await page.waitForTimeout(185)
+  }
+})
