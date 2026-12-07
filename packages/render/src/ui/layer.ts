@@ -142,7 +142,7 @@ export class UiLayer {
       <span>DEF: ${hero.def}</span>
       <span>MP: ${hero.mana}/${hero.manaMax}</span>
       <span>💰 ${hero.money}</span>
-      <span>🔑 ${formatKeyCounts(hero.keys)}</span>
+      <span class="mota-status__keys">🔑 ${formatKeyCounts(hero.keys)}</span>
       ${doubleSlashActive ? '<span class="mota-status__skill">二倍斩 ON</span>' : ''}
     `
     if (markup === this.lastStatus) return

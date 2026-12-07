@@ -135,6 +135,7 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
   return (
     <div className="game-screen">
       <div className="game-container" ref={containerRef} />
+      <aside className="mota-quickbar" data-mota-quickbar aria-label="地图快捷栏" />
       <div className="mobile-controls" aria-label="手机操作">
         <div className="mobile-dpad" aria-label="方向控制">
           <button

@@ -3,26 +3,24 @@ import { TILE_SIZE } from './constants.js'
 import { HERO_FRAMES, HERO_COLS, ICONS } from './icons.js'
 import type { Direction } from '@modern-mota/core'
 
-// Tight alpha bounds of modern-hero-v3.png. The source is a single portrait,
-// not a sprite sheet; keeping the crop tight prevents the character becoming
-// a tiny cyan shape inside a large transparent canvas on mobile.
-const MODERN_HERO_CROP = { x: 249, y: 218, width: 615, height: 1081 }
-const MODERN_HERO_SIZE = { width: 28, height: 52 }
-const MODERN_HERO_SCALE = {
-  x: MODERN_HERO_SIZE.width / MODERN_HERO_CROP.width,
-  y: MODERN_HERO_SIZE.height / MODERN_HERO_CROP.height,
+// Four frames are packed in down, left, right, up order.
+export const MAP_HERO_TEXTURE = 'map-hero-four-way'
+const MODERN_FRAMES: Record<Direction, number> = { down: 0, left: 1, right: 2, up: 3 }
+
+function legacyFrame(direction: Direction) {
+  const frame = HERO_FRAMES[direction]
+  return frame.row * HERO_COLS + frame.stop
 }
 
 export class HeroSprite {
   public container: Phaser.GameObjects.Container
   private sprite: Phaser.GameObjects.Image
-  private direction: Direction
+  private readonly useModern: boolean
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
-    // The modern portrait is taller than one tile, so its head overlaps the
-    // cell above. Keep the hero above every map layer from the first paint.
+    // Keep the player above terrain, enemies and floor overlays from the first paint.
     this.container = scene.add.container(x * TILE_SIZE, y * TILE_SIZE).setDepth(10)
-    this.direction = 'down'
+    this.useModern = scene.textures.exists(MAP_HERO_TEXTURE)
 
     const beacon = scene.add
       .rectangle(TILE_SIZE / 2, TILE_SIZE / 2, TILE_SIZE - 3, TILE_SIZE - 3, 0xe4b85b, 0.16)
@@ -32,28 +30,15 @@ export class HeroSprite {
       .setStrokeStyle(1, 0xe0a642, 0.78)
     this.container.add([beacon, shadow])
 
-    if (scene.textures.exists('modern-hero')) {
-      this.sprite = scene.add
-        .image(TILE_SIZE / 2, TILE_SIZE, 'modern-hero')
-        .setOrigin(0.5, 1)
-        .setCrop(
-          MODERN_HERO_CROP.x,
-          MODERN_HERO_CROP.y,
-          MODERN_HERO_CROP.width,
-          MODERN_HERO_CROP.height
-        )
-        .setScale(MODERN_HERO_SCALE.x, MODERN_HERO_SCALE.y)
-    } else {
-      // Keep a safe fallback for standalone scene tests that do not preload
-      // the modern asset bundle.
-      const initialFrame =
-        HERO_FRAMES[this.direction].row * HERO_COLS + HERO_FRAMES[this.direction].stop
-      this.sprite = scene.add.image(0, -8, 'hero', initialFrame).setOrigin(0, 0)
-    }
+    this.sprite = this.useModern
+      ? scene.add.image(TILE_SIZE / 2, TILE_SIZE - 2, MAP_HERO_TEXTURE, MODERN_FRAMES.down)
+          .setOrigin(0.5, 1).setDisplaySize(40, 40)
+      : scene.add.image(TILE_SIZE / 2, TILE_SIZE - 2, 'hero', legacyFrame('down'))
+          .setOrigin(0.5, 1)
     this.container.add(this.sprite)
 
     const playerLabel = scene.add
-      .text(TILE_SIZE / 2, -20, '你', {
+      .text(TILE_SIZE / 2, -10, '你', {
         color: '#241309',
         backgroundColor: '#ffcf6a',
         fontFamily: '"Microsoft YaHei", sans-serif',
@@ -86,18 +71,7 @@ export class HeroSprite {
   }
 
   setDirection(direction: Direction) {
-    this.direction = direction
-    if (this.sprite.texture.key === 'modern-hero') {
-      this.sprite.setScale(
-        direction === 'left' ? -MODERN_HERO_SCALE.x : MODERN_HERO_SCALE.x,
-        MODERN_HERO_SCALE.y
-      )
-      return
-    }
-    const dirData = HERO_FRAMES[direction]
-    if (!dirData) return
-    const frame = dirData.row * HERO_COLS + dirData.stop
-    this.sprite.setFrame(frame)
+    this.sprite.setFrame(this.useModern ? MODERN_FRAMES[direction] : legacyFrame(direction))
   }
 
   setPosition(x: number, y: number) {
