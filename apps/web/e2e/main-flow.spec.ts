@@ -663,6 +663,9 @@ test('pilot inventory switches views and keeps touch play paused until it closes
 }, testInfo) => {
   await lateFloorFixture(page, 'JX1', 7, 5, false, true)
   const pilot = page.locator('.mota-hud--pilot')
+  const liveKeys = page.locator('.mota-status__keys')
+  await expect(liveKeys.getByRole('img')).toHaveCount(6)
+  await expect(liveKeys.getByRole('img', { name: '绿钥匙 1 把' })).toBeVisible()
   const mobile = testInfo.project.name === 'mobile-pixel-7'
   const toggle = pilot.getByRole('button', { name: '打开勇者行囊' })
   if (mobile) await toggle.click()
@@ -671,6 +674,9 @@ test('pilot inventory switches views and keeps touch play paused until it closes
   await expect(items).toHaveAttribute('aria-pressed', 'true')
   const water = pilot.locator('[data-item-id="superPotion"]')
   await expect(water).toBeVisible()
+  const icon = water.locator('.mota-item-icon')
+  await expect(icon).toHaveCSS('background-image', /materials\/items\.png/)
+  await expect(icon).toHaveCSS('background-position', '0px -928px')
   await expect(pilot.locator('.mota-hud__item').first()).toHaveAttribute(
     'data-item-id',
     'superPotion'
@@ -679,6 +685,7 @@ test('pilot inventory switches views and keeps touch play paused until it closes
   await expect(water).toBeHidden()
   await expect(pilot.locator('.mota-hud__vitality')).toContainText('100,000')
   await expect(pilot.locator('.mota-hud__hp-track')).toHaveCount(0)
+  await expect(pilot.locator('.mota-key-chip__name').filter({ hasText: '绿钥匙' })).toBeVisible()
 
   if (mobile) {
     // Move focus off the panel to exercise the board guard rather than keyboard bubbling.

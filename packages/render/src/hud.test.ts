@@ -108,6 +108,10 @@ describe('pilot inventory', () => {
     const character = host.querySelector<HTMLElement>('.mota-hud__character')!
     const statsTab = host.querySelector<HTMLButtonElement>('[data-view="character"]')!
     expect(character.hidden).toBe(true)
+    expect(
+      items.querySelector('[data-item-id="fly"] .mota-item-icon')?.getAttribute('style')
+    ).toContain('background-position:0 -384px')
+    expect(items.querySelector('.mota-item-icon--fallback')).not.toBeNull()
     expect(items.querySelector('.mota-hud__item')?.textContent).toContain('楼层传送器')
     statsTab.click()
     expect(statsTab.getAttribute('aria-pressed')).toBe('true')

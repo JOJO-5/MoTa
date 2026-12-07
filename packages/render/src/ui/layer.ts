@@ -1,5 +1,5 @@
 import type { HeroSnapshot } from '@modern-mota/core'
-import { formatKeyCounts } from './keys.js'
+import { formatKeyCounts, renderKeyIcons } from './keys.js'
 import { floorPalette } from '../floor-visual.js'
 
 export class UiLayer {
@@ -133,7 +133,7 @@ export class UiLayer {
     const markup = pilot
       ? `
       <span class="mota-status__combat"><b>攻</b> ${hero.atk} <b>防</b> ${hero.def}</span>
-      <span class="mota-status__keys">🔑 ${formatKeyCounts(hero.keys)}</span>
+      <span class="mota-status__keys">${renderKeyIcons(hero.keys)}</span>
       ${conditions ? `<span class="mota-status__condition">${conditions}</span>` : ''}
       ${doubleSlashActive ? '<span class="mota-status__skill">二倍斩</span>' : ''}
     `

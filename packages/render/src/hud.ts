@@ -1,5 +1,6 @@
 import type { HeroSnapshot } from '@modern-mota/core'
-import { formatKeyCounts } from './ui/keys.js'
+import { itemIcon } from './ui/item-icon.js'
+import { formatKeyCounts, renderKeyIcons } from './ui/keys.js'
 import { buildInventoryView, type ItemDefinition } from './item-catalog.js'
 
 function escapeHtml(value: string): string {
@@ -227,7 +228,7 @@ export class Hud {
     `
     this.keysEl.innerHTML = `
       <span class="mota-hud__section-label">钥匙环 <i>KEYRING</i></span>
-      <span class="mota-hud__key">${formatKeyCounts(hero.keys)}</span>
+      ${pilot ? renderKeyIcons(hero.keys, true) : `<span class="mota-hud__key">${formatKeyCounts(hero.keys)}</span>`}
     `
     const inventory = buildInventoryView(hero, values, itemDefinitions)
     if (pilot) {
@@ -246,6 +247,7 @@ export class Hud {
                   .map(
                     (item) => `
                       <div class="mota-hud__equipment-card">
+                        ${pilot ? `<div class="mota-item-well">${itemIcon(item.id, 24)}</div>` : ''}
                         <span>${escapeHtml(item.slot)}</span>
                         <div><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.description)}</small></div>
                       </div>
@@ -273,6 +275,7 @@ export class Hud {
                         class="mota-hud__item mota-hud__item--${item.availability}"
                         ${item.usable ? `data-item-id="${escapeHtml(item.id)}"` : ''}
                       >
+                        ${pilot ? `<span class="mota-item-well">${itemIcon(item.id, 32)}</span>` : ''}
                         <span class="mota-hud__item-heading">
                           <b>${escapeHtml(item.name)}</b>
                           <em>${escapeHtml(item.category)}${item.count > 1 ? ` · ×${item.count}` : ''}</em>
