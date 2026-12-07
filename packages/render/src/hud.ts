@@ -181,6 +181,11 @@ export class Hud {
 
   private readonly activateItem = (id: string) => {
     if (this.blocksBoard) this.closePanel()
+    else if (
+      document.activeElement instanceof HTMLElement &&
+      this.itemsEl.contains(document.activeElement)
+    )
+      document.activeElement.blur() // Return keyboard controls to the board after using an item.
     this.onUseItem(id)
   }
 

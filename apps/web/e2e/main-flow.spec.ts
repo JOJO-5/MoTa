@@ -497,18 +497,22 @@ test('teleport panel filters choices, cancels and preserves wand travel rules', 
   await page.getByRole('button', { name: /继续游戏/ }).click()
   await expect(page.locator('canvas').first()).toBeVisible()
   await expect.poll(async () => (await state(page))?.floorId).toBe('MT8')
-  const wand = page.locator('button[data-item-id="fly"]')
+  const wand = page.locator('button[data-item-select="fly"]')
+  const useWand = page
+    .getByRole('region', { name: '道具详情' })
+    .getByRole('button', { name: '使用', exact: true })
   async function showWand() {
     const toggle = page.getByRole('button', { name: '打开勇者行囊' })
     if (await toggle.isVisible()) await toggle.click()
     await expect(wand).toBeVisible()
+    await wand.click()
   }
   const panel = page.getByRole('dialog', { name: '选择传送楼层' })
   const confirm = panel.getByRole('button', { name: '确认传送' })
   const search = panel.getByRole('searchbox', { name: '筛选楼层' })
   async function flyTo(floor: string) {
     await showWand()
-    await wand.click()
+    await useWand.click()
     await panel.getByRole('radio', { name: new RegExp(floor + '$') }).check()
     await expect.poll(async () => (await state(page))?.floorId).not.toBe(floor)
     await confirm.click()
@@ -516,7 +520,7 @@ test('teleport panel filters choices, cancels and preserves wand travel rules', 
     await expect.poll(async () => (await state(page))?.floorId).toBe(floor)
   }
   await showWand()
-  await wand.click()
+  await useWand.click()
   await expect(panel).toBeVisible()
   await expect(panel.getByRole('radio')).toHaveCount(3)
   const tileBoxes = await panel.getByRole('radio').evaluateAll((radios) =>
@@ -546,7 +550,7 @@ test('teleport panel filters choices, cancels and preserves wand travel rules', 
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 0, y: 1 })
   await flyTo('MT10')
   await showWand()
-  await wand.click()
+  await useWand.click()
   await expect.poll(async () => (await state(page))?.floorMsg).toBe('当前楼层禁止传送离开')
   expect((await state(page))?.floorId).toBe('MT10')
   await expect(panel).toBeHidden()
@@ -649,9 +653,13 @@ test('Dark2 opens the last seal immediately after the sixth bomb target', async 
   // The desktop inventory is visible without the compact-layout toggle.
   const toggle = page.getByRole('button', { name: '打开勇者行囊' })
   if (await toggle.isVisible()) await toggle.click()
-  const bomb = page.locator('button[data-item-id="bomb"]')
+  const bomb = page.locator('button[data-item-select="bomb"]')
   await expect(bomb).toBeVisible()
   await bomb.click()
+  await page
+    .getByRole('region', { name: '道具详情' })
+    .getByRole('button', { name: '使用', exact: true })
+    .click()
   await expect.poll(async () => (await state(page))?.flags.黑暗地带谜题).toBe(6)
   await expect.poll(async () => (await state(page))?.modal).toContain('黑暗大晶石的封印')
   await page.keyboard.press('Enter')
@@ -829,4 +837,27 @@ test('tap route detours around lava, asks for risky steps, and stops if the rout
   await expect.poll(async () => (await state(page))?.floorMsg).toContain('击败')
   expect((await state(page))?.position).toEqual({ x: 6, y: 6 })
   await expect(prompt).toBeHidden()
+})
+
+test('a fresh game shows the same grid backpack at the entrance and after climbing', async ({
+  page,
+}, testInfo) => {
+  await startGame(page)
+  const mobile = testInfo.project.name === 'mobile-pixel-7'
+  const toggle = page.getByRole('button', { name: '打开勇者行囊' })
+  const backpack = page.getByRole('region', { name: '勇者行囊' })
+  const assertBackpack = async () => {
+    if (mobile) await toggle.tap()
+    await expect(backpack.getByRole('group', { name: '钥匙栏' })).toBeVisible()
+    await expect(backpack.getByRole('group', { name: '物品分类' }).getByRole('button')).toHaveCount(
+      4
+    )
+    await expect(backpack.getByRole('group', { name: '物品格子' })).toBeVisible()
+    if (mobile) await backpack.getByRole('button', { name: '关闭行囊' }).tap()
+  }
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT0')
+  await assertBackpack()
+  await completeRoute(page, await routeToFloor(page, 'MT1'), mobile)
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT1')
+  await assertBackpack()
 })

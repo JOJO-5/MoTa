@@ -85,7 +85,11 @@ describe('GameLoop battle presentation', () => {
     dispatch({ type: 'ADD_ITEM', itemId: 'pickaxe' })
 
     loop = new GameLoop({ useItem } as never, host)
-    ;(host.querySelector('[data-item-id="pickaxe"]') as HTMLButtonElement).click()
+    const tile = host.querySelector<HTMLButtonElement>('[data-item-select="pickaxe"]')!
+    expect(tile).not.toBeNull()
+    tile.click()
+    expect(useItem).not.toHaveBeenCalled()
+    host.querySelector<HTMLButtonElement>('[data-bag-use]')!.click()
 
     expect(useItem).toHaveBeenCalledWith('pickaxe')
   })
