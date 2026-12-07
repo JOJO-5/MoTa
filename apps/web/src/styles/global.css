@@ -60,28 +60,6 @@ body {
   font: inherit;
 }
 
-.menu-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.menu-buttons button {
-  padding: 14px 48px;
-  font-size: 18px;
-  background: #222;
-  border: 2px solid #ffcc00;
-  color: #ffcc00;
-  cursor: pointer;
-  border-radius: 4px;
-  transition: all 0.2s;
-}
-
-.menu-buttons button:hover {
-  background: #ffcc00;
-  color: #000;
-}
-
 .game-screen {
   position: relative;
   width: 416px;
@@ -543,7 +521,7 @@ body {
 }
 
 .mota-battle__hero-portrait {
-  background-image: url('../content/mota-2014/materials/modern-hero-v3.png');
+  background-image: url('/content/mota-2014/materials/modern-hero-v3.png');
   background-position: 52% 19%;
   background-size: 170% auto;
   filter: drop-shadow(0 8px 9px rgba(0, 0, 0, 0.75));
@@ -887,6 +865,8 @@ input:focus-visible {
 }
 
 .menu-buttons {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
@@ -921,7 +901,7 @@ input:focus-visible {
   letter-spacing: 0.16em;
 }
 
-.menu-button:hover {
+.menu-button:enabled:hover {
   border-color: var(--cyan);
   background: rgba(21, 49, 57, 0.88);
   color: #fff;
@@ -932,6 +912,11 @@ input:focus-visible {
   border-color: var(--gold);
   background: rgba(107, 77, 25, 0.65);
   color: var(--gold-bright);
+}
+
+.menu-button:disabled {
+  opacity: 0.52;
+  cursor: default;
 }
 
 .menu-button--primary small {
@@ -1185,7 +1170,7 @@ input:focus-visible {
   border: 1px solid rgba(243, 200, 91, 0.52);
   background:
     linear-gradient(rgba(2, 8, 14, 0.04), rgba(2, 8, 14, 0.45)),
-    url('../content/mota-2014/materials/modern-hero-v3.png') 52% 19% / 170% auto no-repeat;
+    url('/content/mota-2014/materials/modern-hero-v3.png') 52% 19% / 170% auto no-repeat;
   box-shadow:
     inset 0 0 22px rgba(0, 0, 0, 0.72),
     0 8px 20px rgba(0, 0, 0, 0.34);
@@ -2016,5 +2001,68 @@ button.mota-hud__item:active {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
+  }
+}
+
+/* Keep the difficulty picker and all three menu actions reachable on phones. */
+@media (max-height: 720px) {
+  .main-menu {
+    height: 100dvh;
+    min-height: 0;
+    justify-content: safe center;
+    overflow-y: auto;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+
+  .main-menu .title-copy,
+  .main-menu .menu-card,
+  .main-menu .title-footer {
+    flex-shrink: 0;
+  }
+
+  .main-menu .title-sigil {
+    width: 58px;
+    height: 58px;
+  }
+
+  .main-menu .title-kicker {
+    margin-bottom: 8px;
+  }
+
+  .main-menu .subtitle {
+    margin: 12px 0 0;
+  }
+
+  .main-menu .menu-card {
+    margin-top: 20px;
+  }
+
+  .main-menu .menu-button {
+    min-height: 46px;
+  }
+
+  .main-menu .title-footer {
+    margin-top: 14px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 500px) {
+  .main-menu {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 350px);
+    justify-content: center;
+    align-content: safe center;
+    gap: 12px clamp(12px, 5vw, 48px);
+  }
+
+  .main-menu .menu-card {
+    margin-top: 0;
+  }
+
+  .main-menu .title-footer {
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin: 0;
   }
 }

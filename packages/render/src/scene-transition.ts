@@ -482,7 +482,7 @@ export class GameScene extends Phaser.Scene {
       if (result.kind === 'enemy' && !result.consumed && previousPosition) {
         dispatch({ type: 'SET_POSITION', position: previousPosition })
       }
-      dispatch({ type: 'SET_UI', ui: { floorMsg: result.message } })
+      if (result.message) dispatch({ type: 'SET_UI', ui: { floorMsg: result.message } })
       if (result.consumed && result.kind === 'enemy') {
         const afterBattle = [
           ...(result.afterBattle ?? []),

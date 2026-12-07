@@ -115,14 +115,23 @@ function createStore() {
               break
             }
             case 'SET_FLAG': {
-              if (action.name === 'weak' && action.value === false && s.state.flags.weak === true) {
-                const { __weakAtkLoss: atkLoss, __weakDefLoss: defLoss } = s.state.values
-                // A combat debuff tracks its own deduction; curing it must not erase
-                // equipment and other stat changes acquired while weakened.
-                if (Number.isFinite(atkLoss) && atkLoss > 0) s.state.hero.atk += atkLoss
-                if (Number.isFinite(defLoss) && defLoss > 0) s.state.hero.def += defLoss
-                delete s.state.values.__weakAtkLoss
-                delete s.state.values.__weakDefLoss
+              if (action.name === 'weak') {
+                const { hero, values, flags } = s.state
+                if (action.value === true && !flags.weak) {
+                  const loss = (stat: number) =>
+                    Math.max(0, Math.min(stat, Math.max(1, Math.floor(stat * 0.1))))
+                  values.__weakAtkLoss = loss(hero.atk)
+                  values.__weakDefLoss = loss(hero.def)
+                  hero.atk -= values.__weakAtkLoss
+                  hero.def -= values.__weakDefLoss
+                } else if (action.value === false && flags.weak === true) {
+                  // Restore only a recorded deduction, preserving stat changes made
+                  // while weakened and older saves without any recorded deduction.
+                  if (values.__weakAtkLoss > 0) hero.atk += values.__weakAtkLoss
+                  if (values.__weakDefLoss > 0) hero.def += values.__weakDefLoss
+                  delete values.__weakAtkLoss
+                  delete values.__weakDefLoss
+                }
               }
               s.state.flags[action.name] = action.value
               break

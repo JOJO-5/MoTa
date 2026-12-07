@@ -79,7 +79,7 @@ export function interactWithTile(
     const battle = battleEnemy(entry.id, enemysData)
     result = battle ? { ...battle, kind: 'enemy' } : null
   } else {
-    result = interactWithEmbeddedMapEvent(floorId, x, y, entry)
+    result = interactWithEmbeddedMapEvent(floorId, x, y, entry, itemsData)
   }
 
   if (result?.consumed) {
@@ -97,9 +97,11 @@ function interactWithEmbeddedMapEvent(
   floorId: string,
   x: number,
   y: number,
-  entry: RawMapEntry
+  entry: RawMapEntry,
+  itemsData: Record<string, RawItem> | undefined
 ): TileInteractionResult | null {
   if (Array.isArray(entry.event) && entry.event.length > 0) {
+    const previousValues = State.values
     eventMachine.start(entry.event, {
       floorId,
       x,
@@ -114,7 +116,19 @@ function interactWithEmbeddedMapEvent(
         (event as { type?: string; remove?: boolean }).type === 'hide' &&
         (event as { remove?: boolean }).remove !== false
     )
-    return { message: entry.name ?? entry.id ?? '', consumed, kind: 'map-event' }
+    // The event bridge already presents explicit tips; do not replace them
+    // with a tile label (or with an internal ID such as A487).
+    const hasTip = entry.event.some(
+      (event) =>
+        typeof event === 'object' && event !== null && 'type' in event && event.type === 'tip'
+    )
+    const awards = Object.entries(State.values).flatMap(([key, count]) => {
+      const name = key.startsWith('item:') ? itemsData?.[key.slice(5)]?.name : undefined
+      const gained = count - (previousValues[key] ?? 0)
+      return name && gained > 0 ? [gained > 1 ? `${name} ×${gained}` : name] : []
+    })
+    const message = hasTip ? '' : awards.length ? `获得${awards.join('、')}` : (entry.name ?? '')
+    return { message, consumed, kind: 'map-event' }
   }
 
   if (!entry.script || !entry.id) return null
@@ -122,20 +136,22 @@ function interactWithEmbeddedMapEvent(
     dispatch({ type: 'SET_HERO', hero: { hp: Math.max(0, State.hero.hp - 50) } })
     return { message: '经过熔岩，受到伤害50点', consumed: false, kind: 'map-event' }
   }
+  const amuletName = itemsData?.amulet?.name ?? '驱邪法杖'
   if (entry.id === 'IceNet') {
     if (!hasItem('amulet')) {
       dispatch({ type: 'SET_HERO', hero: { hp: Math.max(0, State.hero.hp - 50) } })
       return { message: '经过过冷水，受到伤害50点', consumed: false, kind: 'map-event' }
     }
-    return { message: '护身符抵消了过冷水', consumed: false, kind: 'map-event' }
+    return { message: `${amuletName}抵消了过冷水`, consumed: false, kind: 'map-event' }
   }
   if (entry.id === 'poisonNet' || entry.id === 'weakNet' || entry.id === 'curseNet') {
     if (!hasItem('amulet')) {
       const debuff = entry.id.replace('Net', '')
       dispatch({ type: 'SET_FLAG', name: debuff, value: true })
-      return { message: `陷入${entry.name ?? debuff}状态`, consumed: false, kind: 'map-event' }
+      const label = debuff === 'weak' ? '衰弱' : debuff === 'poison' ? '中毒' : '诅咒'
+      return { message: `陷入${label}状态`, consumed: false, kind: 'map-event' }
     }
-    return { message: '护身符抵消了异常状态', consumed: false, kind: 'map-event' }
+    return { message: `${amuletName}抵消了异常状态`, consumed: false, kind: 'map-event' }
   }
   return null
 }
@@ -184,19 +200,8 @@ export function battleEnemy(
   if (hasSpecial(enemy as never, 12)) {
     dispatch({ type: 'SET_FLAG', name: 'poison', value: true })
   }
-  if (hasSpecial(enemy as never, 13) && !State.flags.weak) {
-    const atkLoss = Math.max(1, Math.floor(State.hero.atk * 0.1))
-    const defLoss = Math.max(1, Math.floor(State.hero.def * 0.1))
+  if (hasSpecial(enemy as never, 13)) {
     dispatch({ type: 'SET_FLAG', name: 'weak', value: true })
-    dispatch({ type: 'SET_VALUE', name: '__weakAtkLoss', value: atkLoss })
-    dispatch({ type: 'SET_VALUE', name: '__weakDefLoss', value: defLoss })
-    dispatch({
-      type: 'SET_HERO',
-      hero: {
-        atk: Math.max(0, State.hero.atk - atkLoss),
-        def: Math.max(0, State.hero.def - defLoss),
-      },
-    })
   }
   if (hasSpecial(enemy as never, 14)) {
     dispatch({ type: 'SET_FLAG', name: 'curse', value: true })

@@ -19,6 +19,50 @@ export function canSaveGame(state: GameState, eventState: SaveRuntimeState = 'id
   return eventState === 'idle' && state.battle === null && state.ui.modal === null
 }
 
+/**
+ * The old auto-event runner marked these three events complete but applied
+ * their map changes at the hero's feet. Repair only an already-earned
+ * unlock whose real target was never written; don't re-run its rewards.
+ */
+function repairLegacyGateOverrides(state: GameState): GameState {
+  const { flags, tileOverrides } = state
+  const gates = [
+    { floor: 'MT3', target: '7,12', index: 0, map: 0 },
+    { floor: 'MT17', target: '12,10', index: 0, map: 0 },
+    { floor: 'MT18', target: '13,13', index: 1, map: 'A420' },
+  ] as const
+
+  for (const { floor, target, index, map } of gates) {
+    if (flags[`__autoEvent:${floor}:${target}:${index}`] !== true) continue
+    const overrides = (tileOverrides[floor] ??= {})
+    if (overrides[target]) continue
+    overrides[target] = { map, hidden: false }
+    if (floor === 'MT3') {
+      const oldLanding = overrides['13,13']
+      if (
+        oldLanding?.map === 0 &&
+        oldLanding.hidden === false &&
+        Object.keys(oldLanding).length === 2
+      )
+        delete overrides['13,13']
+    }
+    if (floor === 'MT18') {
+      for (const [cell, override] of Object.entries(overrides)) {
+        // (1,14) has the same portal tile in the original map and is left untouched.
+        if (
+          cell !== target &&
+          cell !== '1,14' &&
+          override?.map === 'A420' &&
+          override.hidden === false &&
+          Object.keys(override).length === 2
+        )
+          delete overrides[cell]
+      }
+    }
+  }
+  return state
+}
+
 function sanitizeState(raw: unknown): GameState | null {
   if (!raw || typeof raw !== 'object') return null
   const candidate = raw as Partial<GameState>
@@ -98,8 +142,9 @@ export function loadGame(slotId: number): SaveSlot | null {
     const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slotId}`)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<SaveSlot>
-    const data = sanitizeState(parsed.data)
-    if (!data) return null
+    const sanitized = sanitizeState(parsed.data)
+    if (!sanitized) return null
+    const data = repairLegacyGateOverrides(sanitized)
     return {
       id: typeof parsed.id === 'number' ? parsed.id : slotId,
       timestamp: typeof parsed.timestamp === 'number' ? parsed.timestamp : 0,

@@ -12,6 +12,7 @@ import { resolveItemUse } from './item-use.js'
 
 const ITEMS: Record<string, RawItem> = {
   yellowKey: { cls: 'tools', name: '黄铜钥匙' },
+  amulet: { cls: 'constants', name: '驱邪法杖' },
   redGem: { cls: 'items', name: '红宝石', itemEffect: 'atk += 1' },
   blueGem: { cls: 'items', name: '蓝宝石', itemEffect: 'def += 1' },
   redPotion: { cls: 'items', name: '红药水', itemEffect: 'hp += 25' },
@@ -70,10 +71,20 @@ const MAPS = {
     id: 'IceNet',
     script: 'core.status.hero.hp -= 50',
   },
+  '487': {
+    cls: 'animates',
+    id: 'A487',
+    event: [
+      { type: 'setValue', name: 'item:amulet', operator: '+=', value: '1' },
+      { type: 'hide', remove: true },
+    ],
+  },
+  '13': { cls: 'animates', id: 'weakNet', name: '衰网', script: 'triggerDebuff()' },
   '495': {
     cls: 'terrains',
     id: 'T495',
     event: [
+      { type: 'tip', text: '获得 大元气瓶，生命增加4000点' },
       { type: 'setValue', name: 'status:hp', operator: '+=', value: '4000' },
       { type: 'hide', remove: true },
     ],
@@ -114,7 +125,8 @@ describe('tile-interactions', () => {
   )
 
   it('does not invent stats when clearing weakness without a saved combat deduction', () => {
-    dispatch({ type: 'SET_FLAG', name: 'weak', value: true })
+    const current = gameStore.getState().state
+    dispatch({ type: 'LOAD_STATE', state: { ...current, flags: { ...current.flags, weak: true } } })
     dispatch({ type: 'SET_FLAG', name: 'weak', value: false })
     expect(gameStore.getState().state.hero).toMatchObject({ atk: 10, def: 10 })
   })
@@ -276,6 +288,35 @@ describe('tile-interactions', () => {
     expect(result?.consumed).toBe(true)
     expect(gameStore.getState().state.hero.hp).toBe(5000)
     expect(gameStore.getState().state.tileOverrides.JX2['1,4']).toMatchObject({ hidden: true })
+    expect(result?.message).toBe('')
+    expect(gameStore.getState().state.ui.floorMsg).toBe('获得 大元气瓶，生命增加4000点')
+  })
+
+  it('reports the actual item name for the JX14 scripted pickup without granting it twice', () => {
+    const result = interactWithTile('JX14', 7, 7, 487, MAPS, ITEMS, ENEMIES)
+    expect(result).toMatchObject({ message: '获得驱邪法杖', consumed: true })
+    expect(gameStore.getState().state.values['item:amulet']).toBe(1)
+    expect(interactWithTile('JX14', 7, 7, 487, MAPS, ITEMS, ENEMIES)).toBeNull()
+    expect(gameStore.getState().state.hero.items.filter((id) => id === 'amulet')).toHaveLength(1)
+  })
+
+  it('applies the same non-stacking weakness from a net and restores only its own deduction', () => {
+    dispatch({ type: 'SET_HERO', hero: { atk: 257, def: 136 } })
+    expect(interactWithTile('JX22', 10, 8, 13, MAPS, ITEMS, ENEMIES)?.message).toBe('陷入衰弱状态')
+    interactWithTile('JX22', 9, 8, 13, MAPS, ITEMS, ENEMIES)
+    expect(gameStore.getState().state.hero).toMatchObject({ atk: 232, def: 123 })
+    pickUpItem('redGem', ITEMS)
+    dispatch({ type: 'SET_FLAG', name: 'weak', value: false })
+    expect(gameStore.getState().state.hero).toMatchObject({ atk: 258, def: 136 })
+  })
+
+  it('uses the inventory name when terrain is blocked and does not inflict weakness', () => {
+    pickUpItem('amulet', ITEMS)
+    expect(interactWithTile('JX22', 10, 8, 13, MAPS, ITEMS, ENEMIES)?.message).toBe(
+      '驱邪法杖抵消了异常状态'
+    )
+    expect(gameStore.getState().state.flags.weak).toBeUndefined()
+    expect(gameStore.getState().state.hero).toMatchObject({ atk: 10, def: 10 })
   })
 
   it('applies scripted cold-water damage when the hero has no amulet', () => {

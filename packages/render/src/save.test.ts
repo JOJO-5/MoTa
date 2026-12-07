@@ -62,6 +62,41 @@ describe('save persistence boundaries', () => {
     }
   )
 
+  it('restores earned gates from the bad auto-event coordinate without editing the raw save', () => {
+    const state = createInitialState('MT18', 14, 1)
+    state.flags = {
+      '__autoEvent:MT3:7,12:0': true,
+      '__autoEvent:MT17:12,10:0': true,
+      '__autoEvent:MT18:13,13:1': true,
+    }
+    state.tileOverrides = {
+      MT3: { '13,13': { map: 0, hidden: false }, '3,13': { map: 0, hidden: false } },
+      MT17: { '13,9': { map: 0, hidden: false } },
+      MT18: { '14,1': { map: 'A420', hidden: false }, '1,14': { map: 'A420', hidden: false } },
+    }
+    const raw = JSON.stringify({ version: 3, data: state })
+    localStorage.setItem('modern-mota-save-0', raw)
+    const migrated = loadGame(0)?.data
+    expect(migrated?.tileOverrides).toEqual({
+      MT3: { '7,12': { map: 0, hidden: false }, '3,13': { map: 0, hidden: false } },
+      MT17: { '12,10': { map: 0, hidden: false }, '13,9': { map: 0, hidden: false } },
+      MT18: { '13,13': { map: 'A420', hidden: false }, '1,14': { map: 'A420', hidden: false } },
+    })
+    expect(migrated?.hero).toEqual(state.hero)
+    expect(migrated?.flags).toEqual(state.flags)
+    expect(localStorage.getItem('modern-mota-save-0')).toBe(raw)
+    expect(saveGame(0, migrated!)).toBe(true)
+    expect(loadGame(0)?.data.tileOverrides).toEqual(migrated?.tileOverrides)
+  })
+
+  it('does not unlock unfinished gates or override an already-written target', () => {
+    const state = createInitialState('MT3', 1, 1)
+    state.flags['__autoEvent:MT18:13,13:1'] = true
+    state.tileOverrides = { MT18: { '13,13': { map: 0, hidden: true } } }
+    localStorage.setItem('modern-mota-save-0', JSON.stringify({ version: 3, data: state }))
+    expect(loadGame(0)?.data.tileOverrides).toEqual(state.tileOverrides)
+  })
+
   it('backfills mana fields when loading a pre-skill save', () => {
     const state = createInitialState('MT1', 7, 13)
     const { mana: _mana, manaMax: _manaMax, ...legacyHero } = state.hero

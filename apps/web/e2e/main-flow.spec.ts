@@ -365,6 +365,24 @@ test('a player with zero gold can clearly leave the fifth-floor vending machine'
   await expect(page.locator('body')).toContainText('💰 0')
 })
 
+test('short phone screens keep difficulty and every title action in view', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-pixel-7')
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.goto('/')
+  for (const viewport of [
+    { width: 568, height: 320 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expect(page.getByRole('combobox', { name: '难度' })).toBeInViewport({ ratio: 1 })
+    for (const name of [/开始攀登/, /继续游戏/, /游戏设置/]) {
+      await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+    }
+  }
+})
+
 test('mobile rotation keeps the map inside the window and movement and action usable', async ({
   page,
 }, testInfo) => {
