@@ -92,6 +92,10 @@ export class Hud {
     return this.pilot && this.isOpen && this.inventoryToggle.getClientRects().length > 0
   }
 
+  dismissCompactInventory() {
+    if (this.isOpen && this.inventoryToggle.getClientRects().length) this.closePanel()
+  }
+
   private get isOpen() {
     return this.container.classList.contains('mota-hud--open')
   }

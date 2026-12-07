@@ -3,6 +3,7 @@ import type { GameScene } from './scene-transition.js'
 import { UiLayer } from './ui/layer.js'
 import { Hud } from './hud.js'
 import { BattleOverlay } from './battle-overlay.js'
+import { FlyPicker, type FlyFloor } from './ui/fly-picker.js'
 import { floorPalette } from './floor-visual.js'
 
 const FLOOR_MSG_TIMEOUT = 3500
@@ -10,6 +11,7 @@ const FLOOR_MSG_TIMEOUT = 3500
 export class GameLoop {
   private uiLayer: UiLayer
   private hud: Hud
+  private flyPicker: FlyPicker
   private battleOverlay: BattleOverlay
   private running: boolean = false
   private lastMsg = ''
@@ -21,14 +23,22 @@ export class GameLoop {
     container: HTMLElement
   ) {
     this.uiLayer = new UiLayer(container)
-    this.hud = new Hud(container, (itemId) => scene.useItem(itemId))
+    this.hud = new Hud(container, (itemId) => {
+      if (itemId === 'fly') this.hud.dismissCompactInventory()
+      scene.useItem(itemId)
+    })
     this.battleOverlay = new BattleOverlay(container)
+    this.flyPicker = new FlyPicker(container)
     this.running = true
     this.tick()
   }
 
-  get inventoryBlocksBoard() {
-    return this.hud.blocksBoard
+  get panelBlocksBoard() {
+    return this.hud.blocksBoard || this.flyPicker.isOpen
+  }
+
+  showFlyPicker(origin: FlyFloor, floors: FlyFloor[], onConfirm: (id: string) => void) {
+    this.flyPicker.open(origin, floors, onConfirm)
   }
 
   private tick = () => {
@@ -93,6 +103,7 @@ export class GameLoop {
   stop() {
     this.running = false
     this.uiLayer.destroy()
+    this.flyPicker.destroy()
     this.hud.destroy()
     this.battleOverlay.destroy()
   }

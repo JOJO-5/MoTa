@@ -2309,3 +2309,175 @@ button.mota-hud__item:active {
 .mota-hud--pilot .mota-hud__ornament {
   display: none;
 }
+
+/* In-game floor picker. The native modal keeps focus and pointer input off the map. */
+.mota-fly {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(520px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(690px, calc(100dvh - 24px));
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #ad9057;
+  border-radius: 7px;
+  background: #0d1824;
+  box-shadow: 0 14px 65px rgba(0, 0, 0, 0.72);
+  color: #dfebef;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.mota-fly::backdrop {
+  background: rgba(4, 9, 15, 0.76);
+}
+
+.mota-fly__form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px;
+  max-height: inherit;
+  box-sizing: border-box;
+}
+
+.mota-fly__header,
+.mota-fly__footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.mota-fly__header {
+  justify-content: space-between;
+  border-bottom: 1px solid #564a35;
+  padding-bottom: 7px;
+}
+
+.mota-fly__header p,
+.mota-fly__origin,
+.mota-fly__status {
+  margin: 0;
+  color: #a9bec9;
+  font-size: 12px;
+}
+
+.mota-fly__header h2 {
+  margin: 0;
+  color: #ffe1a3;
+  font-size: 19px;
+}
+
+.mota-fly__filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mota-fly__filter input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid #52616a;
+  border-radius: 4px;
+  background: #070f18;
+  color: #e4eff2;
+  font: inherit;
+  font-size: 16px;
+}
+
+.mota-fly__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(174px, 100%), 1fr));
+  grid-auto-rows: minmax(50px, auto);
+  gap: 6px;
+  min-height: 0;
+  max-height: 42dvh;
+  overflow-y: auto;
+  padding: 1px 3px 1px 1px;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+
+.mota-fly__list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 0 7px;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid #465663;
+  border-radius: 4px;
+  background: #172633;
+  color: #e7eff4;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.mota-fly__list input {
+  grid-row: span 2;
+  margin: 0;
+  accent-color: #eecb80;
+}
+
+.mota-fly__list small {
+  color: #aec2cd;
+}
+
+.mota-fly__list label:has(:checked) {
+  border-color: #e7c075;
+  background: #383122;
+}
+
+.mota-fly__footer {
+  justify-content: flex-end;
+  border-top: 1px solid #564a35;
+  padding-top: 8px;
+}
+
+.mota-fly button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid #586978;
+  border-radius: 4px;
+  background: #182733;
+  color: #e4eef2;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mota-fly button[type='submit']:enabled {
+  background: #efcb82;
+  border-color: #efcb82;
+  color: #1e1a13;
+  font-weight: 650;
+}
+
+.mota-fly button:disabled {
+  color: #a1abb2;
+  cursor: default;
+}
+
+.mota-fly :focus-visible {
+  outline: 2px solid #96e0d2;
+  outline-offset: 1px;
+}
+
+@media (max-height: 450px) {
+  .mota-fly__form {
+    gap: 5px;
+    padding: 8px 10px;
+  }
+
+  .mota-fly__header h2 {
+    font-size: 16px;
+  }
+}

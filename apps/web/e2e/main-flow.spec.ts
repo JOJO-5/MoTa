@@ -462,10 +462,9 @@ test('MT12 living red priest deals repulse damage but its defeated tile does not
   expect((await state(page))?.hp).toBe(hpAfterBattle)
 })
 
-test('teleport wand survives a round trip and cannot leave a sealed floor', async ({
+test('teleport panel filters choices, cancels and preserves wand travel rules', async ({
   page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop-chromium')
+}) => {
   await startGame(page)
   await page.getByRole('button', { name: '保存游戏' }).click()
   await page.evaluate(() => {
@@ -490,12 +489,34 @@ test('teleport wand survives a round trip and cannot leave a sealed floor', asyn
     if (await toggle.isVisible()) await toggle.click()
     await expect(wand).toBeVisible()
   }
+  const panel = page.getByRole('dialog', { name: '选择传送楼层' })
+  const confirm = panel.getByRole('button', { name: '确认传送' })
+  const search = panel.getByRole('searchbox', { name: '筛选楼层' })
   async function flyTo(floor: string) {
     await showWand()
-    page.once('dialog', (dialog) => dialog.accept(floor))
     await wand.click()
+    await panel.getByRole('radio', { name: new RegExp(floor + '$') }).check()
+    await expect.poll(async () => (await state(page))?.floorId).not.toBe(floor)
+    await confirm.click()
+    await expect(panel).toBeHidden()
     await expect.poll(async () => (await state(page))?.floorId).toBe(floor)
   }
+  await showWand()
+  await wand.click()
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('radio')).toHaveCount(3)
+  await expect(panel.getByRole('radio', { name: /MT8$/ })).toHaveCount(0)
+  await expect(confirm).toBeDisabled()
+  await search.fill('MT99')
+  await expect(panel.getByRole('status')).toHaveText('没有匹配的可传送楼层')
+  await search.fill('MT17')
+  await expect(panel.getByRole('radio')).toHaveCount(1)
+  await panel.getByRole('radio', { name: /MT17$/ }).check()
+  await page.keyboard.press('ArrowLeft')
+  expect((await state(page))?.position).toEqual({ x: 1, y: 1 })
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  expect((await state(page))?.floorId).toBe('MT8')
   await flyTo('MT5')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 11, y: 1 })
   await flyTo('MT17')
@@ -505,7 +526,8 @@ test('teleport wand survives a round trip and cannot leave a sealed floor', asyn
   await wand.click()
   await expect.poll(async () => (await state(page))?.floorMsg).toBe('当前楼层禁止传送离开')
   expect((await state(page))?.floorId).toBe('MT10')
-  await expect(wand).toBeVisible()
+  await expect(panel).toBeHidden()
+  await showWand()
 })
 
 async function lateFloorFixture(

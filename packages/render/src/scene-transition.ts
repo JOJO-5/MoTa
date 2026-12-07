@@ -141,7 +141,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryMove(direction: Direction, fromPath = false) {
-    if (this.gameLoop?.inventoryBlocksBoard) {
+    if (this.gameLoop?.panelBlocksBoard) {
       this.cancelPath()
       return
     }
@@ -181,7 +181,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   navigateToTile(x: number, y: number) {
-    if (this.gameLoop?.inventoryBlocksBoard) return false
+    if (this.gameLoop?.panelBlocksBoard) return false
     if (!this.currentFloor) return false
     const { state } = gameStore.getState()
     if (
@@ -340,7 +340,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryAction() {
-    if (this.gameLoop?.inventoryBlocksBoard) return
+    if (this.gameLoop?.panelBlocksBoard) return
     if (gameStore.getState().state.battle) return
     if (this.enemyGuide?.isVisible()) return
     if (eventMachine.getState() === 'waiting') {
@@ -697,7 +697,7 @@ export class GameScene extends Phaser.Scene {
     return true
   }
 
-  useItem(itemId: string) {
+  useItem(itemId: string, targetFloorId?: string) {
     this.cancelPath()
     if (!this.currentFloor) return
     const { state } = gameStore.getState()
@@ -726,8 +726,7 @@ export class GameScene extends Phaser.Scene {
     } | null
     if (!towerData) return
 
-    let targetFloorId: string | undefined
-    if (itemId === 'fly') {
+    if (itemId === 'fly' && targetFloorId === undefined) {
       if (!canFlyFrom({ state, floors: towerData.floors })) {
         dispatch({ type: 'SET_UI', ui: { floorMsg: '当前楼层禁止传送离开' } })
         return
@@ -741,16 +740,20 @@ export class GameScene extends Phaser.Scene {
         dispatch({ type: 'SET_UI', ui: { floorMsg: '还没有可传送的已探索楼层' } })
         return
       }
-      const input =
-        typeof window !== 'undefined'
-          ? window.prompt(`输入目标楼层（可选：${choices.join('、')}）`, choices[0])
-          : null
-      if (input === null) return
-      targetFloorId = input.trim()
-      if (!choices.includes(targetFloorId)) {
-        dispatch({ type: 'SET_UI', ui: { floorMsg: '目标楼层不可达，请输入已探索的楼层编号' } })
-        return
-      }
+      const floorChoice = (id: string) => ({
+        id,
+        label: towerData.floors[id]?.title || towerData.floors[id]?.name || id,
+      })
+      const indices = new Map(towerData.main.floorIds.map((id, index) => [id, index]))
+      const currentIndex = indices.get(state.floorId) ?? 0
+      const distance = (id: string) => Math.abs((indices.get(id) ?? currentIndex) - currentIndex)
+      const destinations = choices.sort((a, b) => distance(a) - distance(b)).map(floorChoice)
+      this.gameLoop?.showFlyPicker(floorChoice(state.floorId), destinations, (id) => {
+        if (gameStore.getState().state.floorId !== state.floorId) return
+        // Confirm through the same resolver, so permission and landing rules remain authoritative.
+        this.useItem(itemId, id)
+      })
+      return
     }
 
     const runtimeMap = getRuntimeMap(
