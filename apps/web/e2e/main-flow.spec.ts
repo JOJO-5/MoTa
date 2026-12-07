@@ -451,11 +451,25 @@ test('MT12 living red priest deals repulse damage but its defeated tile does not
 
   await page.keyboard.press('ArrowRight')
   await expect.poll(async () => (await state(page))?.hp).toBe(3950)
+  await page.evaluate(() => {
+    const phases: string[] = []
+    const overlay = document.querySelector<HTMLElement>('.mota-battle')!
+    Object.assign(overlay, { testedPhases: phases })
+    new MutationObserver(() => {
+      const phase = overlay.dataset.phase
+      if (phase && phases.at(-1) !== phase) phases.push(phase)
+    }).observe(overlay, { attributes: true, attributeFilter: ['data-phase'] })
+  })
   await page.keyboard.press('d')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 9, y: 12 })
   await expect.poll(async () => (await state(page))?.battling).toBe(false)
   const hpAfterBattle = (await state(page))?.hp
   expect(hpAfterBattle).toBe(3670)
+  const overlay = page.locator('.mota-battle')
+  expect(
+    await overlay.evaluate((el) => (el as HTMLElement & { testedPhases: string[] }).testedPhases)
+  ).toEqual(['ready', 'hit', 'result'])
+  await expect(overlay.locator('.mota-battle__impact b')).toHaveText('−280 HP')
 
   await page.keyboard.press('ArrowLeft')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 8, y: 12 })

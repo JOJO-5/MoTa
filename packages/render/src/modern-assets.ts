@@ -72,3 +72,16 @@ export function getEnemyPortraitStyle(enemyId: string, size = 104): string {
     `background-position:${x}px ${y}px`,
   ].join(';')
 }
+
+/** The battle card is taller than one frame. Clip away neighboring sprites. */
+export function getBattleEnemyPortraitStyle(enemyId: string): string {
+  const style = getEnemyPortraitStyle(enemyId)
+  if (!style) return style
+  const inset =
+    getModernEnemyFrame(enemyId) !== undefined
+      ? '4px 0 4px 0'
+      : ICONS.enemy48[enemyId] !== undefined
+        ? '0 24px 16px 16px'
+        : '0 4px 16px 4px'
+  return `${style};clip-path:inset(${inset})`
+}

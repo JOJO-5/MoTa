@@ -1,4 +1,4 @@
-import { gameStore, dispatch } from '@modern-mota/core'
+import { gameStore, dispatch, type BattleSnapshot } from '@modern-mota/core'
 import type { GameScene } from './scene-transition.js'
 import { UiLayer } from './ui/layer.js'
 import { Hud } from './hud.js'
@@ -13,6 +13,8 @@ export class GameLoop {
   private hud: Hud
   private flyPicker: FlyPicker
   private battleOverlay: BattleOverlay
+  private pendingBattle: BattleSnapshot | null = null
+  private unsubscribe: () => void
   private running: boolean = false
   private lastMsg = ''
   private lastMsgAt = 0
@@ -29,12 +31,20 @@ export class GameLoop {
     })
     this.battleOverlay = new BattleOverlay(container)
     this.flyPicker = new FlyPicker(container)
+    this.unsubscribe = gameStore.subscribe((next, prev) => {
+      const { state } = next
+      if (prev.state.floorId !== state.floorId) {
+        this.pendingBattle = null
+        this.battleOverlay.cancel()
+      }
+      if (state.battle && state.battle !== prev.state.battle) this.pendingBattle = state.battle
+    })
     this.running = true
     this.tick()
   }
 
   get panelBlocksBoard() {
-    return this.hud.blocksBoard || this.flyPicker.isOpen
+    return this.hud.blocksBoard || this.flyPicker.isOpen || this.battleOverlay.isPresenting
   }
 
   showFlyPicker(origin: FlyFloor, floors: FlyFloor[], onConfirm: (id: string) => void) {
@@ -59,7 +69,14 @@ export class GameLoop {
       // Scene creation draws the first UI frame before the loaded floor exists.
       if (threat !== undefined) this.lastSnapshot = state
     }
-    this.battleOverlay.update(battle, hero, battle ? state.enemys[battle.enemyId] : undefined)
+    const presented = battle ?? this.pendingBattle
+    this.pendingBattle = null
+    this.battleOverlay.update(
+      presented,
+      hero,
+      presented ? state.enemys[presented.enemyId] : undefined,
+      !battle && presented !== null
+    )
 
     // Show current floor name (e.g. 魔塔 0 层 / 第 1 层)
     const towerData = (globalThis as Record<string, unknown>)['__towerData'] as {
@@ -102,6 +119,7 @@ export class GameLoop {
 
   stop() {
     this.running = false
+    this.unsubscribe()
     this.uiLayer.destroy()
     this.flyPicker.destroy()
     this.hud.destroy()

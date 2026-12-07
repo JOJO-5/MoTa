@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getEnemyPortraitStyle, getModernEnemyFrame } from './modern-assets.js'
+import {
+  getBattleEnemyPortraitStyle,
+  getEnemyPortraitStyle,
+  getModernEnemyFrame,
+} from './modern-assets.js'
 
 describe('modern generated enemy atlas', () => {
   it('maps the common legacy ids to their fixed 4x4 atlas cells', () => {
@@ -23,6 +27,12 @@ describe('modern generated enemy atlas', () => {
 
   it('keeps uncommon legacy monsters on their authored fallback art', () => {
     expect(getModernEnemyFrame('octopus')).toBeUndefined()
+  })
+
+  it('clips the Cardinal portrait to the original frame rather than adjacent sprite cells', () => {
+    expect(getBattleEnemyPortraitStyle('E398')).toContain('enemy48.png')
+    expect(getBattleEnemyPortraitStyle('E398')).toContain('clip-path:inset(0 24px 16px 16px)')
+    expect(getBattleEnemyPortraitStyle('greenSlime')).toContain('clip-path:inset(4px 0 4px 0)')
   })
 
   it('resolves portraits for generated and legacy enemy art', () => {

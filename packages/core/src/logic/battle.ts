@@ -105,7 +105,7 @@ export function previewBattle(enemy: Enemy, hero: HeroSnapshot = State.hero): Ba
 }
 
 /** Apply a battle result. Callers may preview first when defeat must be blocked. */
-export function startBattle(enemy: Enemy): BattleResult {
+export function startBattle(enemy: Enemy, presentationEnemyId = enemy.id): BattleResult {
   const heroBefore = State.hero
   const result = previewBattle(enemy)
 
@@ -121,7 +121,7 @@ export function startBattle(enemy: Enemy): BattleResult {
   dispatch({
     type: 'SET_BATTLE',
     battle: {
-      enemyId: enemy.id,
+      enemyId: presentationEnemyId,
       enemyHp: result.enemyHp,
       enemyHpMax: enemy.hp,
       enemyName: enemy.name,
