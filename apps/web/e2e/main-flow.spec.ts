@@ -685,10 +685,18 @@ test('pilot inventory switches views and keeps touch play paused until it closes
 }, testInfo) => {
   await lateFloorFixture(page, 'JX1', 7, 5, false, true)
   const pilot = page.locator('.mota-hud--pilot')
-  const liveKeys = page.locator('.mota-status__keys')
-  await expect(liveKeys.getByRole('img')).toHaveCount(6)
-  await expect(liveKeys.getByRole('img', { name: '绿钥匙 1 把' })).toBeVisible()
   const mobile = testInfo.project.name === 'mobile-pixel-7'
+  const statusKeys = page.locator('.mota-status__keys')
+  const liveKeys = mobile ? page.getByRole('group', { name: '随身钥匙' }) : statusKeys
+  if (mobile) {
+    await expect(statusKeys).toBeHidden()
+    for (const color of ['黄', '蓝', '红']) {
+      await expect(liveKeys.getByRole('img', { name: new RegExp(`^${color}钥匙`) })).toBeVisible()
+    }
+  } else {
+    await expect(liveKeys.getByRole('img')).toHaveCount(6)
+  }
+  await expect(liveKeys.getByRole('img', { name: '绿钥匙 1 把' })).toBeVisible()
   const toggle = pilot.getByRole('button', { name: '打开勇者行囊' })
   if (mobile) await toggle.click()
   const items = pilot.getByRole('button', { name: '道具', exact: true })
