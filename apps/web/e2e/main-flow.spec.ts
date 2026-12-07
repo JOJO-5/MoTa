@@ -677,22 +677,29 @@ test('pilot inventory switches views and keeps touch play paused until it closes
 }, testInfo) => {
   await lateFloorFixture(page, 'JX1', 7, 5, false, true)
   const pilot = page.locator('.mota-hud--pilot')
+  const liveKeys = page.locator('.mota-status__keys')
+  await expect(liveKeys.getByRole('img')).toHaveCount(6)
+  await expect(liveKeys.getByRole('img', { name: '绿钥匙 1 把' })).toBeVisible()
   const mobile = testInfo.project.name === 'mobile-pixel-7'
   const toggle = pilot.getByRole('button', { name: '打开勇者行囊' })
   if (mobile) await toggle.click()
   const items = pilot.getByRole('button', { name: '道具', exact: true })
   const character = pilot.getByRole('button', { name: '角色', exact: true })
   await expect(items).toHaveAttribute('aria-pressed', 'true')
-  const water = pilot.locator('[data-item-id="superPotion"]')
+  const water = pilot.locator('[data-item-select="superPotion"]')
   await expect(water).toBeVisible()
-  await expect(pilot.locator('.mota-hud__item').first()).toHaveAttribute(
-    'data-item-id',
+  const icon = water.locator('.mota-item-icon')
+  await expect(icon).toHaveCSS('background-image', /materials\/items\.png/)
+  await expect(icon).toHaveCSS('background-position', '0px -928px')
+  await expect(pilot.locator('.mota-bag__tile').first()).toHaveAttribute(
+    'data-item-select',
     'superPotion'
   )
   await character.click()
   await expect(water).toBeHidden()
   await expect(pilot.locator('.mota-hud__vitality')).toContainText('100,000')
   await expect(pilot.locator('.mota-hud__hp-track')).toHaveCount(0)
+  await expect(pilot.locator('.mota-key-chip__name').filter({ hasText: '绿钥匙' })).toBeVisible()
 
   if (mobile) {
     // Move focus off the panel to exercise the board guard rather than keyboard bubbling.
@@ -711,9 +718,115 @@ test('pilot inventory switches views and keeps touch play paused until it closes
   }
 
   await items.click()
+  const keys = pilot.locator('.mota-bag__keys')
+  await expect(keys.getByRole('img', { name: '绿钥匙 1 把' })).toBeVisible()
+  await pilot.getByRole('button', { name: '常驻', exact: true }).click()
+  await expect(water).toHaveCount(0)
+  const passive = pilot.locator('[data-item-select="cross"]')
+  await passive.click()
+  const detail = pilot.getByRole('region', { name: '道具详情' })
+  await expect(detail).toContainText('十字架')
+  await expect(detail.getByRole('button', { name: '使用', exact: true })).toHaveCount(0)
+  await expect(keys.getByRole('img')).toHaveCount(6)
+  await pilot.getByRole('button', { name: '消耗', exact: true }).click()
   await water.press('Enter')
+  await expect(water).toHaveAttribute('aria-pressed', 'true')
+  await expect(detail).toContainText('圣灵水')
+  expect((await state(page))?.hp).toBe(100000)
+  await detail.getByRole('button', { name: '使用', exact: true }).click()
   await expect.poll(async () => (await state(page))?.hp).toBe(200000)
   await expect(water).toHaveCount(0)
   expect((await state(page))?.position).toEqual({ x: 7, y: 5 })
   if (mobile) await expect(toggle).toBeFocused()
+})
+
+test('tap route detours around lava, asks for risky steps, and stops if the route changes', async ({
+  page,
+}) => {
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const save = JSON.parse(localStorage.getItem(key)!)
+    save.data.position = { x: 5, y: 6 }
+    save.data.hero.hp = 500
+    save.data.hero.atk = 1000
+    save.data.hero.keys.yellowKey = 1
+    const overrides: Record<string, { map: number }> = {}
+    for (let y = 5; y <= 8; y++) {
+      for (let x = 4; x <= 9; x++) {
+        overrides[`${x},${y}`] = { map: x === 4 || x === 9 || y === 5 || y === 8 ? 304 : 0 }
+      }
+    }
+    overrides['6,6'] = { map: 11 }
+    overrides['8,6'] = { map: 31 }
+    save.data.tileOverrides.MT0 = { ...save.data.tileOverrides.MT0, ...overrides }
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 5, y: 6 })
+
+  async function act(op: 'detour' | 'close-detour' | 'plan' | 'block' | 'door' | 'attack') {
+    await page.evaluate((op) => {
+      const win = window as unknown as {
+        __gameScene: { navigateToTile: (x: number, y: number) => boolean }
+        __gameStore: { getState: () => { dispatch: (action: unknown) => void } }
+      }
+      const { dispatch } = win.__gameStore.getState()
+      const set = (x: number, y: number, map: number) =>
+        dispatch({ type: 'SET_TILE_OVERRIDE', floorId: 'MT0', x, y, override: { map } })
+      if (op === 'detour') win.__gameScene.navigateToTile(8, 6)
+      if (op === 'close-detour' || op === 'block' || op === 'door')
+        dispatch({ type: 'SET_POSITION', position: { x: 5, y: 6 } })
+      if (op === 'close-detour') set(5, 7, 304)
+      if (op === 'plan') win.__gameScene.navigateToTile(7, 6)
+      if (op === 'block') {
+        set(6, 6, 0)
+        win.__gameScene.navigateToTile(7, 6)
+        set(6, 6, 11)
+      }
+      if (op === 'door') {
+        set(6, 6, 81)
+        win.__gameScene.navigateToTile(6, 6)
+      }
+      if (op === 'attack') {
+        set(6, 6, 202)
+        win.__gameScene.navigateToTile(6, 6)
+      }
+    }, op)
+  }
+
+  const prompt = page.getByRole('dialog', { name: '这条路线有风险' })
+  await act('detour')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 8, y: 6 })
+  await expect.poll(async () => (await state(page))?.hp).toBeGreaterThan(500)
+  const afterPickup = (await state(page))!.hp
+  await expect(prompt).toBeHidden()
+
+  await act('close-detour')
+  await act('plan')
+  await expect(prompt).toContainText('熔岩：损失 50 HP')
+  await prompt.getByRole('button', { name: '取消' }).click()
+  expect((await state(page))?.position).toEqual({ x: 5, y: 6 })
+  expect((await state(page))?.hp).toBe(afterPickup)
+  await act('plan')
+  await prompt.getByRole('button', { name: '继续前往' }).click()
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
+  expect((await state(page))?.hp).toBe(afterPickup - 50)
+
+  await act('block')
+  await expect.poll(async () => (await state(page))?.floorMsg).toContain('路线有变化，已停止')
+  expect((await state(page))?.position).toEqual({ x: 5, y: 6 })
+  expect((await state(page))?.hp).toBe(afterPickup - 50)
+
+  await act('door')
+  await expect(prompt).toContainText('开启黄门：消耗黄钥匙×1')
+  await prompt.getByRole('button', { name: '继续前往' }).click()
+  await expect.poll(async () => (await state(page))?.tileOverrides.MT0?.['6,6']?.map).toBe(0)
+  await act('attack')
+  await expect.poll(async () => (await state(page))?.floorMsg).toContain('击败')
+  expect((await state(page))?.position).toEqual({ x: 6, y: 6 })
+  await expect(prompt).toBeHidden()
 })

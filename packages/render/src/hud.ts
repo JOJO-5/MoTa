@@ -1,6 +1,8 @@
 import type { HeroSnapshot } from '@modern-mota/core'
-import { formatKeyCounts } from './ui/keys.js'
+import { itemIcon } from './ui/item-icon.js'
+import { formatKeyCounts, renderKeyIcons } from './ui/keys.js'
 import { buildInventoryView, type ItemDefinition } from './item-catalog.js'
+import { InventoryGrid } from './ui/inventory-grid.js'
 
 function escapeHtml(value: string): string {
   return value
@@ -27,6 +29,7 @@ export class Hud {
   private closeButton: HTMLButtonElement
   private backdrop: HTMLElement
   private pilot = false
+  private bag?: InventoryGrid
   private lastInventorySignature = ''
 
   constructor(
@@ -159,6 +162,7 @@ export class Hud {
   private setView(character: boolean) {
     this.character.hidden = character === false
     this.itemsEl.hidden = character
+    this.scroll.classList.toggle('mota-hud__scroll--bag', !character)
     for (const button of this.tabs.querySelectorAll<HTMLButtonElement>('[data-view]')) {
       button.setAttribute(
         'aria-pressed',
@@ -172,8 +176,12 @@ export class Hud {
     const target = event.target as Element | null
     const button = target?.closest<HTMLButtonElement>('button[data-item-id]')
     if (!button || !this.itemsEl.contains(button)) return
+    this.activateItem(button.dataset.itemId ?? '')
+  }
+
+  private readonly activateItem = (id: string) => {
     if (this.blocksBoard) this.closePanel()
-    this.onUseItem(button.dataset.itemId ?? '')
+    this.onUseItem(id)
   }
 
   update(
@@ -190,8 +198,11 @@ export class Hud {
       this.setExpanded(false)
       if (pilot) this.setView(false)
       else {
+        this.bag?.destroy()
+        this.bag = undefined
         this.character.hidden = false
         this.itemsEl.hidden = false
+        this.scroll.classList.remove('mota-hud__scroll--bag')
       }
       this.lastInventorySignature = ''
     }
@@ -227,8 +238,12 @@ export class Hud {
     `
     this.keysEl.innerHTML = `
       <span class="mota-hud__section-label">钥匙环 <i>KEYRING</i></span>
-      <span class="mota-hud__key">${formatKeyCounts(hero.keys)}</span>
+      ${pilot ? renderKeyIcons(hero.keys, true) : `<span class="mota-hud__key">${formatKeyCounts(hero.keys)}</span>`}
     `
+    if (pilot) {
+      this.bag ??= new InventoryGrid(this.itemsEl, this.activateItem)
+      this.bag.updateKeys(hero.keys)
+    }
     const inventory = buildInventoryView(hero, values, itemDefinitions)
     if (pilot) {
       const order = { usable: 0, passive: 1, unavailable: 2 } as const
@@ -246,6 +261,7 @@ export class Hud {
                   .map(
                     (item) => `
                       <div class="mota-hud__equipment-card">
+                        ${pilot ? `<div class="mota-item-well">${itemIcon(item.id, 24)}</div>` : ''}
                         <span>${escapeHtml(item.slot)}</span>
                         <div><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.description)}</small></div>
                       </div>
@@ -256,19 +272,18 @@ export class Hud {
           }
         </div>
       `
+      if (this.bag) {
+        this.bag.updateItems(inventory.items, inventory.equipment)
+        return
+      }
       this.itemsEl.innerHTML = `
-        <span class="mota-hud__section-label">${pilot ? '随身道具' : '勇者行囊'} <i>${pilot ? `可用 ${inventory.items.filter((item) => item.usable).length} / 共 ${inventory.items.length} 种` : 'INVENTORY'}</i></span>
+        <span class="mota-hud__section-label">勇者行囊 <i>INVENTORY</i></span>
         <div class="mota-hud__item-list">
           ${
             inventory.items.length
               ? inventory.items
                   .map(
-                    (item, index) => `
-                      ${
-                        pilot && !item.usable && (index === 0 || inventory.items[index - 1].usable)
-                          ? '<div class="mota-hud__group-label">其他物品</div>'
-                          : ''
-                      }
+                    (item) => `
                       <${item.usable ? 'button type="button"' : 'div'}
                         class="mota-hud__item mota-hud__item--${item.availability}"
                         ${item.usable ? `data-item-id="${escapeHtml(item.id)}"` : ''}
@@ -281,14 +296,9 @@ export class Hud {
                         <span class="mota-hud__item-action">${
                           item.availability === 'usable'
                             ? '使用'
-                            : pilot &&
-                                inventory.equipment.some((equipped) => equipped.id === item.id)
-                              ? '已装备'
-                              : item.availability === 'passive'
-                                ? pilot
-                                  ? '持有中'
-                                  : '被动生效'
-                                : '暂未接入'
+                            : item.availability === 'passive'
+                              ? '被动生效'
+                              : '暂未接入'
                         }</span>
                       </${item.usable ? 'button' : 'div'}>
                     `
@@ -302,6 +312,7 @@ export class Hud {
   }
 
   destroy() {
+    this.bag?.destroy()
     this.tabs.removeEventListener('click', this.handleToolbarClick)
     this.backdrop.removeEventListener('click', this.closePanel)
     this.body.removeEventListener('keydown', this.handlePanelKey)
