@@ -14,12 +14,15 @@ export interface EquipmentView {
   description: string
 }
 
+export type InventoryGroup = 'consumable' | 'permanent' | 'equipment'
+
 export interface InventoryItemView {
   id: string
   name: string
   description: string
   count: number
   category: string
+  group: InventoryGroup
   usable: boolean
   availability: 'usable' | 'passive' | 'unavailable'
 }
@@ -68,7 +71,7 @@ export function buildInventoryView(
     if (!inventoryIds.includes(id)) inventoryIds.push(id)
   }
 
-  const inventory = inventoryIds.map((id) => {
+  const inventory = inventoryIds.map((id): InventoryItemView => {
     const definition = items[id]
     const text = safeItemText(definition, '未知道具')
     const usable = isSupportedUsableItem(id)
@@ -82,6 +85,12 @@ export function buildInventoryView(
       ...text,
       count: Math.max(1, Number(values[`item:${id}`]) || 0),
       category: itemCategory(definition?.cls),
+      group:
+        definition?.cls === 'tools'
+          ? 'consumable'
+          : definition?.cls === 'equips' || equipment.some((equippedItem) => equippedItem.id === id)
+            ? 'equipment'
+            : 'permanent',
       usable,
       availability,
     }

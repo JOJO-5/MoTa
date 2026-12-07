@@ -672,13 +672,13 @@ test('pilot inventory switches views and keeps touch play paused until it closes
   const items = pilot.getByRole('button', { name: '道具', exact: true })
   const character = pilot.getByRole('button', { name: '角色', exact: true })
   await expect(items).toHaveAttribute('aria-pressed', 'true')
-  const water = pilot.locator('[data-item-id="superPotion"]')
+  const water = pilot.locator('[data-item-select="superPotion"]')
   await expect(water).toBeVisible()
   const icon = water.locator('.mota-item-icon')
   await expect(icon).toHaveCSS('background-image', /materials\/items\.png/)
   await expect(icon).toHaveCSS('background-position', '0px -928px')
-  await expect(pilot.locator('.mota-hud__item').first()).toHaveAttribute(
-    'data-item-id',
+  await expect(pilot.locator('.mota-bag__tile').first()).toHaveAttribute(
+    'data-item-select',
     'superPotion'
   )
   await character.click()
@@ -704,7 +704,22 @@ test('pilot inventory switches views and keeps touch play paused until it closes
   }
 
   await items.click()
+  const keys = pilot.locator('.mota-bag__keys')
+  await expect(keys.getByRole('img', { name: '绿钥匙 1 把' })).toBeVisible()
+  await pilot.getByRole('button', { name: '常驻', exact: true }).click()
+  await expect(water).toHaveCount(0)
+  const passive = pilot.locator('[data-item-select="cross"]')
+  await passive.click()
+  const detail = pilot.getByRole('region', { name: '道具详情' })
+  await expect(detail).toContainText('十字架')
+  await expect(detail.getByRole('button', { name: '使用', exact: true })).toHaveCount(0)
+  await expect(keys.getByRole('img')).toHaveCount(6)
+  await pilot.getByRole('button', { name: '消耗', exact: true }).click()
   await water.press('Enter')
+  await expect(water).toHaveAttribute('aria-pressed', 'true')
+  await expect(detail).toContainText('圣灵水')
+  expect((await state(page))?.hp).toBe(100000)
+  await detail.getByRole('button', { name: '使用', exact: true }).click()
   await expect.poll(async () => (await state(page))?.hp).toBe(200000)
   await expect(water).toHaveCount(0)
   expect((await state(page))?.position).toEqual({ x: 7, y: 5 })
