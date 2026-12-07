@@ -2066,3 +2066,67 @@ button.mota-hud__item:active {
     margin: 0;
   }
 }
+
+/* Visual samples: a compact readout leaves the full inventory in the dossier. */
+.mota-status.mota-status--compact {
+  left: 6.667%;
+  right: 6.667%;
+  padding: 4px 6px;
+  gap: 2px 8px;
+  justify-content: space-between;
+  background: rgba(6, 12, 20, 0.94);
+  color: #e0ebef;
+  font-size: clamp(9px, 1.3vw, 12px);
+  letter-spacing: 0;
+}
+
+.mota-status__combat,
+.mota-status__keys {
+  white-space: nowrap;
+}
+
+.mota-status__combat b {
+  color: #adc3cf;
+  font-weight: 500;
+}
+
+.mota-status__combat b + b {
+  margin-left: 4px;
+}
+
+.mota-status__condition {
+  color: #ffb29b;
+  white-space: nowrap;
+}
+
+.mota-threat {
+  position: absolute;
+  left: 50%;
+  bottom: max(26px, 7%);
+  z-index: 1;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 86%;
+  padding: 4px 7px;
+  border-left: 2px solid #e5bb74;
+  background: rgba(6, 12, 20, 0.94);
+  color: #ffe1a7;
+  font-size: clamp(9px, 1.4vw, 12px);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.mota-threat[data-tone='danger'],
+.mota-threat[data-tone='blocked'] {
+  color: #ffc3b7;
+  border-color: #f18278;
+}
+
+.mota-threat[data-tone='safe'] {
+  color: #bdeddf;
+  border-color: #78e2d1;
+}
+
+.mota-msg-box[style*='display: block'] ~ .mota-threat {
+  display: none;
+}

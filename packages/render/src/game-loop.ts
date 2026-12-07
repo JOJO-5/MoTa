@@ -13,8 +13,12 @@ export class GameLoop {
   private running: boolean = false
   private lastMsg = ''
   private lastMsgAt = 0
+  private lastSnapshot: ReturnType<typeof gameStore.getState>['state'] | undefined
 
-  constructor(scene: GameScene, container: HTMLElement) {
+  constructor(
+    private readonly scene: GameScene,
+    container: HTMLElement
+  ) {
     this.uiLayer = new UiLayer(container)
     this.hud = new Hud(container, (itemId) => scene.useItem(itemId))
     this.battleOverlay = new BattleOverlay(container)
@@ -32,8 +36,14 @@ export class GameLoop {
     const { state } = gameStore.getState()
     const { hero, ui, floorId, battle } = state
 
-    this.uiLayer.updateHero(hero)
-    this.uiLayer.updateStatus(hero, state.flags)
+    this.uiLayer.updateHero(hero, floorId)
+    this.uiLayer.updateStatus(hero, state.flags, floorId)
+    if (this.lastSnapshot !== state) {
+      const threat = this.scene.getNearbyThreat?.()
+      this.uiLayer.updateThreat(threat ?? null)
+      // Scene creation draws the first UI frame before the loaded floor exists.
+      if (threat !== undefined) this.lastSnapshot = state
+    }
     this.battleOverlay.update(battle, hero, battle ? state.enemys[battle.enemyId] : undefined)
 
     // Show current floor name (e.g. 魔塔 0 层 / 第 1 层)

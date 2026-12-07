@@ -1,5 +1,6 @@
 import type { HeroSnapshot } from '@modern-mota/core'
 import { formatKeyCounts } from './keys.js'
+import { floorPalette } from '../floor-visual.js'
 
 export class UiLayer {
   private container: HTMLElement
@@ -8,6 +9,8 @@ export class UiLayer {
   private floorNameEl: HTMLElement
   private msgBox: HTMLElement
   private statusEl: HTMLElement
+  private threatEl: HTMLElement
+  private lastStatus = ''
   private modalEl: HTMLElement
   private modalTextEl!: HTMLElement
 
@@ -24,6 +27,10 @@ export class UiLayer {
     this.floorNameEl = this.createFloorName()
     this.msgBox = this.createMsgBox()
     this.statusEl = this.createStatus()
+    this.threatEl = document.createElement('div')
+    this.threatEl.className = 'mota-threat'
+    this.threatEl.hidden = true
+    this.container.appendChild(this.threatEl)
     this.modalEl = this.createModal()
   }
 
@@ -86,12 +93,15 @@ export class UiLayer {
     this.modalTextEl.textContent = ''
   }
 
-  updateHero(hero: HeroSnapshot) {
+  updateHero(hero: HeroSnapshot, floorId = '') {
     const pct = Math.max(0, Math.min(100, (hero.hp / hero.hpMax) * 100))
     const fill = this.hpBar.querySelector('.mota-hp-fill') as HTMLElement
     const text = this.hpBar.querySelector('.mota-hp-text') as HTMLElement
     if (fill) fill.style.width = `${pct}%`
-    if (text) text.textContent = `${hero.hp}/${hero.hpMax}`
+    if (text)
+      text.textContent = floorPalette(floorId)
+        ? `生命 ${hero.hp.toLocaleString('zh-CN')}`
+        : `${hero.hp}/${hero.hpMax}`
   }
 
   updateFloorName(name: string) {
@@ -107,9 +117,27 @@ export class UiLayer {
     this.msgBox.style.display = 'none'
   }
 
-  updateStatus(hero: HeroSnapshot, flags: Record<string, unknown> = {}) {
+  updateThreat(threat: { name: string; tone: string; text: string } | null) {
+    this.threatEl.hidden = !threat
+    if (!threat) return
+    this.threatEl.dataset.tone = threat.tone
+    this.threatEl.textContent = `${threat.name} · ${threat.text}`
+  }
+
+  updateStatus(hero: HeroSnapshot, flags: Record<string, unknown> = {}, floorId = '') {
+    const pilot = Boolean(floorPalette(floorId))
+    const conditions = [flags.poison && '中毒', flags.weak && '衰弱', flags.curse && '诅咒']
+      .filter(Boolean)
+      .join(' · ')
     const doubleSlashActive = flags.skill === 1 || flags.skill === true
-    this.statusEl.innerHTML = `
+    const markup = pilot
+      ? `
+      <span class="mota-status__combat"><b>攻</b> ${hero.atk} <b>防</b> ${hero.def}</span>
+      <span class="mota-status__keys">🔑 ${formatKeyCounts(hero.keys)}</span>
+      ${conditions ? `<span class="mota-status__condition">${conditions}</span>` : ''}
+      ${doubleSlashActive ? '<span class="mota-status__skill">二倍斩</span>' : ''}
+    `
+      : `
       <span>ATK: ${hero.atk}</span>
       <span>DEF: ${hero.def}</span>
       <span>MP: ${hero.mana}/${hero.manaMax}</span>
@@ -117,6 +145,10 @@ export class UiLayer {
       <span>🔑 ${formatKeyCounts(hero.keys)}</span>
       ${doubleSlashActive ? '<span class="mota-status__skill">二倍斩 ON</span>' : ''}
     `
+    if (markup === this.lastStatus) return
+    this.lastStatus = markup
+    this.statusEl.classList.toggle('mota-status--compact', pilot)
+    this.statusEl.innerHTML = markup
   }
 
   destroy() {

@@ -607,3 +607,17 @@ test('Dark2 opens the last seal immediately after the sixth bomb target', async 
   await page.keyboard.press('Enter')
   await expect.poll(async () => (await state(page))?.tileOverrides.Dark2?.['7,6']?.map).toBe(0)
 })
+
+test('mirror tower visual sample shows the nearby boss estimate without fighting', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'JX1', 7, 5)
+  const threat = page.locator('.mota-threat')
+  await expect(threat).toBeVisible()
+  await expect(threat).toContainText('Cardinal')
+  await expect(threat).toContainText('可无伤击败')
+  await expect.poll(async () => (await state(page))?.hp).toBe(100000)
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 5 })
+  await expect.poll(async () => (await state(page))?.battling).toBe(false)
+})

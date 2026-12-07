@@ -3,6 +3,7 @@ import { TILE_SIZE } from './constants.js'
 import { drawModernTile, resolveModernTileKind } from './modern-theme.js'
 import { getTileSprite } from './icons.js'
 import { getModernEnemyFrame } from './modern-assets.js'
+import { FOCUS_COLORS, floorPalette, getFocusTiles, type FocusTile } from './floor-visual.js'
 
 /** Maps data from maps.json: tileId → { cls, id } */
 type MapsData = Record<string, { cls: string; id: string; canPass?: boolean }>
@@ -18,8 +19,13 @@ export class TileMapLayer {
   private scene: Phaser.Scene
   private sprites: Phaser.GameObjects.GameObject[] = []
   private mapsData: MapsData
+  private previousFocus: FocusTile[] | null = null
+  private unlockAt = 0
 
-  constructor(scene: Phaser.Scene) {
+  constructor(
+    scene: Phaser.Scene,
+    private readonly floorId = ''
+  ) {
     this.scene = scene
     this.mapsData = getMapsData()
   }
@@ -38,12 +44,19 @@ export class TileMapLayer {
     const rows = map.length
     const cols = map[0]?.length ?? 0
     const collected = new Set(collectedTiles)
+    const palette = floorPalette(this.floorId)
+    const focus = getFocusTiles(this.floorId, map)
+    const portal = focus.find((tile) => tile.kind === 'portal')
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (portal && this.previousFocus && !this.previousFocus.some((tile) => tile.kind === 'portal'))
+      this.unlockAt = reduced ? 0 : Date.now()
+    this.previousFocus = focus
 
     // Pass 1: a cool slate dungeon floor. The warm wall texture is intentionally
     // kept as the opposing palette so walkable space and blocked masonry read
     // as two different materials at a glance, including on small screens.
     const floor = this.scene.add.graphics().setDepth(-5)
-    floor.fillStyle(0x101d2b, 1)
+    floor.fillStyle(palette?.ground ?? 0x101d2b, 1)
     floor.fillRect(0, 0, cols * TILE_SIZE, rows * TILE_SIZE)
     this.sprites.push(floor)
 
@@ -56,7 +69,8 @@ export class TileMapLayer {
           rows * TILE_SIZE,
           'modern-floor-texture'
         )
-        .setAlpha(0.86)
+        .setTint(palette?.floorTint ?? 0xffffff)
+        .setAlpha(palette ? 0.66 : 0.86)
         .setDepth(-4)
       this.sprites.push(floorTexture)
     }
@@ -68,10 +82,10 @@ export class TileMapLayer {
         const py = y * TILE_SIZE
         grid.fillStyle((x + y) % 2 === 0 ? 0x294459 : 0x152a3a, 0.18)
         grid.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2)
-        grid.lineStyle(1, 0x6d9ab2, 0.28)
+        grid.lineStyle(1, palette?.grid ?? 0x6d9ab2, palette ? 0.13 : 0.28)
         grid.strokeRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2)
         if ((x * 5 + y * 3) % 11 === 0) {
-          grid.fillStyle(0x79b5a5, 0.28)
+          grid.fillStyle(palette?.grid ?? 0x79b5a5, palette ? 0.18 : 0.28)
           grid.fillRect(px + 5, py + 24, 3, 2)
         }
       }
@@ -123,19 +137,66 @@ export class TileMapLayer {
     // Legacy maps often use a subtle stair sprite. Keep the original art but
     // add a crisp gold frame so the next-floor entrance is discoverable on a
     // phone-sized canvas.
+    for (const tile of focus) this.drawFocus(tile)
     for (const [x, y] of stairPoints) {
       const marker = this.scene.add.graphics()
       const px = x * TILE_SIZE
       const py = y * TILE_SIZE
-      marker.fillStyle(0x122334, 0.94)
+      const stairColor = palette ? 0x91b8c9 : 0xffd166
+      marker.fillStyle(0x122334, palette ? 0.82 : 0.94)
       marker.fillRoundedRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4, 6)
-      marker.lineStyle(2, 0xffd166, 1)
+      marker.lineStyle(palette ? 1 : 2, stairColor, 1)
       marker.strokeRoundedRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 6, 5)
-      marker.fillStyle(0xffd166, 0.9)
-      marker.fillTriangle(px + 16, py + 7, px + 8, py + 17, px + 24, py + 17)
+      marker.fillStyle(stairColor, 0.9)
+      if (palette && map[y]?.[x] === 88) {
+        marker.fillTriangle(px + 16, py + 24, px + 8, py + 14, px + 24, py + 14)
+      } else {
+        marker.fillTriangle(px + 16, py + 7, px + 8, py + 17, px + 24, py + 17)
+      }
       marker.setDepth(6)
       this.sprites.push(marker)
     }
+  }
+
+  private drawFocus({ x, y, kind }: FocusTile) {
+    const color = FOCUS_COLORS[kind]
+    const px = x * TILE_SIZE
+    const py = y * TILE_SIZE
+    const base = this.scene.add.graphics().setDepth(3)
+    base.fillStyle(color, kind === 'boss' ? 0.26 : 0.17)
+    base.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2)
+
+    // Pixel corner marks read by silhouette as well as by color. They leave the
+    // original pickup or enemy art in the middle unobscured.
+    const marker = this.scene.add.graphics().setDepth(6)
+    marker.fillStyle(color, 1)
+    const reach = kind === 'switch' ? 5 : 8
+    for (const sx of [1, -1]) {
+      for (const sy of [1, -1]) {
+        const cx = px + (sx === 1 ? 1 : TILE_SIZE - 2)
+        const cy = py + (sy === 1 ? 1 : TILE_SIZE - 2)
+        marker.fillRect(sx === 1 ? cx : cx - reach + 1, cy, reach, 2)
+        marker.fillRect(cx, sy === 1 ? cy : cy - reach + 1, 2, reach)
+      }
+    }
+    if (kind === 'portal') {
+      marker.fillStyle(0x10262b, 1)
+      marker.fillRect(px + 8, py + 9, 16, 14)
+      marker.lineStyle(2, color, 1)
+      marker.lineBetween(px + 11, py + 20, px + 21, py + 20)
+      marker.lineBetween(px + 11, py + 20, px + 11, py + 12)
+      marker.lineBetween(px + 11, py + 12, px + 21, py + 12)
+      marker.lineBetween(px + 21, py + 12, px + 21, py + 17)
+      const remaining = 720 - (Date.now() - this.unlockAt)
+      if (remaining > 0) {
+        const glint = this.scene.add.graphics().setDepth(7)
+        glint.lineStyle(2, color, 1)
+        glint.strokeRect(px - 2, py - 2, TILE_SIZE + 4, TILE_SIZE + 4)
+        this.scene.tweens.add({ targets: glint, alpha: 0, duration: remaining })
+        this.sprites.push(glint)
+      }
+    }
+    this.sprites.push(base, marker)
   }
 
   private drawTile(
@@ -161,6 +222,7 @@ export class TileMapLayer {
     }
 
     const kind = resolveModernTileKind(tileId, this.mapsData)
+    const palette = floorPalette(this.floorId)
 
     if (kind.kind === 'wall' && this.scene.textures.exists('modern-wall-texture')) {
       const cellX = Math.floor(px / TILE_SIZE)
@@ -172,9 +234,26 @@ export class TileMapLayer {
         .setOrigin(0, 0)
         .setCrop(cropX, cropY, TILE_SIZE, TILE_SIZE)
         .setDisplaySize(TILE_SIZE, TILE_SIZE)
+        .setTint(palette?.wallTint ?? 0xffffff)
         .setAlpha(opacity)
         .setDepth(1)
       this.sprites.push(wallTexture)
+    }
+
+    if (kind.kind === 'wall' && palette) {
+      const mortar = this.scene.add.graphics().setDepth(1).setAlpha(opacity)
+      mortar.fillStyle(palette.wallShade, 0.75)
+      mortar.fillRect(px, py, TILE_SIZE, TILE_SIZE)
+      mortar.fillStyle(palette.wallEdge, 0.62)
+      mortar.fillRect(px + 2, py + 3, TILE_SIZE - 4, 2)
+      mortar.fillStyle(palette.wallEdge, 0.18)
+      mortar.fillRect(px + 2, py + 5, 2, TILE_SIZE - 8)
+      const stagger = (Math.floor(px / TILE_SIZE) + Math.floor(py / TILE_SIZE)) % 2
+      mortar.fillRect(px + (stagger ? 11 : 17), py + 12, 2, 6)
+      mortar.fillStyle(0x0c1017, 0.84)
+      mortar.fillRect(px, py + TILE_SIZE - 3, TILE_SIZE, 3)
+      this.sprites.push(mortar)
+      return
     }
 
     // Enemies and NPCs need silhouette detail at a glance. Use the restored
@@ -247,6 +326,7 @@ export class TileMapLayer {
 
   destroy() {
     for (const s of this.sprites) {
+      this.scene.tweens.killTweensOf(s)
       s.destroy()
     }
     this.sprites = []

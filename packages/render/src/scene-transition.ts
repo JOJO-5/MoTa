@@ -18,6 +18,7 @@ import {
   evaluate,
   findPath,
   previewBattle,
+  hasSpecial,
   resolveItemUse,
   getFlyDestinations,
   canFlyFrom,
@@ -29,6 +30,7 @@ import { formatKeyRequirement } from './ui/keys.js'
 import { TILE_SIZE } from './constants.js'
 import { buildRoutePoints } from './path-visual.js'
 import { EnemyGuide, type EnemyGuideEntry } from './enemy-guide.js'
+import { adjacentTargets, describeThreat, floorPalette } from './floor-visual.js'
 
 export class GameScene extends Phaser.Scene {
   private tileMap!: TileMapLayer
@@ -887,6 +889,34 @@ export class GameScene extends Phaser.Scene {
     this.runAutoEvents()
   }
 
+  getNearbyThreat() {
+    const floor = this.currentFloor
+    if (!floor) return undefined
+    if (!floorPalette(floor.floorId)) return null
+    const { state } = gameStore.getState()
+    if (state.battle || state.ui.modal || this.enemyGuide?.isVisible()) return null
+    const tower = (globalThis as Record<string, unknown>).__towerData as {
+      maps: Record<string, { id: string; cls: string }>
+      enemys: Record<string, Enemy>
+    } | undefined
+    if (!tower) return null
+    const map = getRuntimeMap(floor.floorId, floor.map, state, tower.maps, floor.events)
+    const candidates = adjacentTargets(state.position, state.direction).flatMap((point) => {
+      const entry = tower.maps[String(map[point.y]?.[point.x])]
+      if (!entry || !['enemys', 'enemy48'].includes(entry.cls)) return []
+      const enemy = tower.enemys[entry.id]
+      return enemy ? [{ enemy, facing: point.facing }] : []
+    })
+    const target = candidates.find((candidate) => candidate.facing) ??
+      (candidates.length === 1 ? candidates[0] : undefined)
+    if (!target) return null
+    const enemy = state.enemys[target.enemy.id] ?? target.enemy
+    const result = previewBattle(enemy)
+    const fatalAfterBattle = result.outcome === 'victory' &&
+      [19, 29].some((special) => hasSpecial(enemy, special))
+    return { name: enemy.name, ...describeThreat(result, fatalAfterBattle) }
+  }
+
   private showCurrentFloorEnemies(
     runtimeMap: Array<Array<number | string | null>>,
     maps: Record<string, { cls?: string; id?: string }>,
@@ -943,7 +973,7 @@ export class GameScene extends Phaser.Scene {
     const h = floor.height || floor.map.length || 13
     this.cameraSystem = new CameraSystem(this, w, h)
 
-    this.tileMap = new TileMapLayer(this)
+    this.tileMap = new TileMapLayer(this, floor.floorId)
     const state = gameStore.getState().state
     const maps =
       (
