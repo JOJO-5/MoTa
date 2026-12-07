@@ -2392,48 +2392,84 @@ button.mota-hud__item:active {
 
 .mota-fly__list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(174px, 100%), 1fr));
-  grid-auto-rows: minmax(50px, auto);
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(57px, auto);
+  align-content: start;
+  gap: 7px;
   min-height: 0;
   max-height: 42dvh;
   overflow-y: auto;
-  padding: 1px 3px 1px 1px;
+  padding: 2px 4px 2px 2px;
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: thin;
 }
 
 .mota-fly__list label {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-content: center;
-  align-items: center;
-  gap: 0 7px;
+  place-content: center;
+  gap: 1px;
   min-width: 0;
-  padding: 5px 7px;
-  border: 1px solid #465663;
-  border-radius: 4px;
+  padding: 4px 3px;
+  border: 1px solid #546372;
+  border-radius: 5px;
   background: #172633;
   color: #e7eff4;
   overflow-wrap: anywhere;
+  text-align: center;
   cursor: pointer;
 }
 
 .mota-fly__list input {
-  grid-row: span 2;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  accent-color: #eecb80;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mota-fly__list label span {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
 }
 
 .mota-fly__list small {
   color: #aec2cd;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .mota-fly__list label:has(:checked) {
-  border-color: #e7c075;
-  background: #383122;
+  border-color: #efcb82;
+  background: #403626;
+  color: #ffe4a3;
+  box-shadow: inset 0 0 0 1px #efcb82;
+}
+
+.mota-fly__list label:has(:checked) small {
+  color: #e7c982;
+}
+
+.mota-fly__list label:has(:focus-visible) {
+  outline: 2px solid #96e0d2;
+  outline-offset: -3px;
+}
+
+@media (max-width: 460px) {
+  .mota-fly__list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 345px) {
+  .mota-fly__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .mota-fly__footer {

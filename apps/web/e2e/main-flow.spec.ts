@@ -505,6 +505,15 @@ test('teleport panel filters choices, cancels and preserves wand travel rules', 
   await wand.click()
   await expect(panel).toBeVisible()
   await expect(panel.getByRole('radio')).toHaveCount(3)
+  const tileBoxes = await panel.getByRole('radio').evaluateAll((radios) =>
+    radios.map((radio) => {
+      const { x, y, width, height } = radio.getBoundingClientRect()
+      return { x, y, width, height }
+    })
+  )
+  expect(new Set(tileBoxes.map(({ y }) => y)).size).toBe(1)
+  expect(new Set(tileBoxes.map(({ x }) => x)).size).toBe(3)
+  expect(tileBoxes.every(({ width, height }) => width >= 44 && height >= 44)).toBe(true)
   await expect(panel.getByRole('radio', { name: /MT8$/ })).toHaveCount(0)
   await expect(confirm).toBeDisabled()
   await search.fill('MT99')
