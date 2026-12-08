@@ -3,7 +3,7 @@ import { TILE_SIZE } from './constants.js'
 
 export type ModernTileKind =
   | { kind: 'ground'; variant: 'stone' }
-  | { kind: 'wall'; variant: 'basalt' }
+  | { kind: 'wall'; variant: 'basalt' | 'starlit' }
   | { kind: 'stair'; variant: 'up' | 'down' }
   | { kind: 'door'; variant: 'yellow' | 'blue' | 'red' | 'green' | 'special' | 'steel' }
   | {
@@ -60,6 +60,7 @@ export function resolveModernTileKind(tileId: number, maps: MapsData): ModernTil
     }
     return { kind: 'ground', variant: 'stone' }
   }
+  if (entry.id === 'star' && !entry.canPass) return { kind: 'wall', variant: 'starlit' }
   if (entry.cls === 'animates') {
     if (entry.id === 'A460' || entry.id === 'A461') return { kind: 'shop', variant: 'trade' }
     if (entry.id === 'A365' || entry.id === 'A459') return { kind: 'shop', variant: 'vending' }
@@ -154,6 +155,22 @@ export function drawModernTile(
     graphics.strokeRoundedRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8, 3)
     drawPixelRect(graphics, px + 7, py + 7, TILE_SIZE - 14, 2, 0xc3e4dd, 0.22)
     drawPixelRect(graphics, px + 7, py + TILE_SIZE - 9, TILE_SIZE - 14, 2, 0x193647, 0.34)
+    return graphics
+  }
+
+  if (kind.kind === 'wall' && kind.variant === 'starlit') {
+    // Legacy 星空 is solid masonry, not an empty cell. A cool raised slab
+    // reads distinctly from both slate ground and the amber regular walls.
+    drawPixelRect(graphics, px, py, 32, 32, 0x141327)
+    drawPixelRect(graphics, px + 2, py + 2, 28, 27, 0x424364)
+    drawPixelRect(graphics, px + 3, py + 3, 26, 3, 0xa2a9d2)
+    drawPixelRect(graphics, px + 3, py + 6, 2, 21, 0x777fac)
+    drawPixelRect(graphics, px + 5, py + 17, 24, 1, 0x262640)
+    const joint = (px / TILE_SIZE + py / TILE_SIZE) % 2 === 0 ? 11 : 20
+    drawPixelRect(graphics, px + joint, py + 18, 1, 8, 0x262640)
+    drawPixelRect(graphics, px + 5, py + 26, 24, 3, 0x23223a)
+    const glint = 8 + (((px / TILE_SIZE) * 3 + (py / TILE_SIZE) * 5) % 15)
+    drawPixelRect(graphics, px + glint, py + 10, 2, 2, 0xc7cde9, 0.8)
     return graphics
   }
 

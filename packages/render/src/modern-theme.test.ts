@@ -3,6 +3,7 @@ import { resolveModernTileKind } from './modern-theme.js'
 
 describe('modern gameplay skin mapping', () => {
   const maps = {
+    '4': { cls: 'animates', id: 'star' },
     '1': { cls: 'terrains', id: 'ground' },
     '6': { cls: 'terrains', id: 'upFloor' },
     '20': { cls: 'animates', id: 'yellowDoor' },
@@ -39,6 +40,12 @@ describe('modern gameplay skin mapping', () => {
     expect(resolveModernTileKind(10001, maps)).toEqual({ kind: 'wall', variant: 'basalt' })
     expect(resolveModernTileKind(20706, maps)).toEqual({ kind: 'wall', variant: 'basalt' })
     expect(resolveModernTileKind(9999, maps)).toEqual({ kind: 'unknown', variant: 'rune' })
+  })
+
+  it('renders blocking 星空 cells as distinct solid walls, without changing passable cells', () => {
+    expect(resolveModernTileKind(4, maps)).toEqual({ kind: 'wall', variant: 'starlit' })
+    const passable = { ...maps, '4': { ...maps['4'], canPass: true } }
+    expect(resolveModernTileKind(4, passable)).toEqual({ kind: 'unknown', variant: 'rune' })
   })
 
   it('keeps explicitly passable tileset cells visually walkable', () => {

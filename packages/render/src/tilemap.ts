@@ -224,7 +224,11 @@ export class TileMapLayer {
     const kind = resolveModernTileKind(tileId, this.mapsData)
     const palette = floorPalette(this.floorId)
 
-    if (kind.kind === 'wall' && this.scene.textures.exists('modern-wall-texture')) {
+    if (
+      kind.kind === 'wall' &&
+      kind.variant === 'basalt' &&
+      this.scene.textures.exists('modern-wall-texture')
+    ) {
       const cellX = Math.floor(px / TILE_SIZE)
       const cellY = Math.floor(py / TILE_SIZE)
       const cropX = Math.abs((cellX * 53 + cellY * 29) % (256 - TILE_SIZE))
@@ -240,7 +244,7 @@ export class TileMapLayer {
       this.sprites.push(wallTexture)
     }
 
-    if (kind.kind === 'wall' && palette) {
+    if (kind.kind === 'wall' && kind.variant === 'basalt' && palette) {
       const mortar = this.scene.add.graphics().setDepth(1).setAlpha(opacity)
       mortar.fillStyle(palette.wallShade, 0.75)
       mortar.fillRect(px, py, TILE_SIZE, TILE_SIZE)
