@@ -69,7 +69,7 @@ export class GameLoop {
     const { state } = gameStore.getState()
     const { hero, ui, floorId, battle } = state
 
-    this.uiLayer.updateHero(hero, floorId)
+    this.uiLayer.updateHero(hero)
     this.uiLayer.updateStatus(hero, state.flags, floorId)
     if (this.lastSnapshot !== state) {
       const threat = this.scene.getNearbyThreat?.()

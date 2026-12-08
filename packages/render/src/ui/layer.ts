@@ -5,7 +5,7 @@ import { floorPalette } from '../floor-visual.js'
 export class UiLayer {
   private container: HTMLElement
   private topRail: HTMLElement
-  private hpBar: HTMLElement
+  private hpLabel: HTMLElement
   private floorNameEl: HTMLElement
   private msgBox: HTMLElement
   private statusEl: HTMLElement
@@ -23,7 +23,7 @@ export class UiLayer {
     this.topRail.className = 'mota-ui-top-rail'
     this.container.appendChild(this.topRail)
 
-    this.hpBar = this.createHpBar()
+    this.hpLabel = this.createHpLabel()
     this.floorNameEl = this.createFloorName()
     this.msgBox = this.createMsgBox()
     this.statusEl = this.createStatus()
@@ -34,15 +34,11 @@ export class UiLayer {
     this.modalEl = this.createModal()
   }
 
-  private createHpBar(): HTMLElement {
-    const hpBar = document.createElement('div')
-    hpBar.className = 'mota-hp-bar'
-    hpBar.innerHTML = `
-      <div class="mota-hp-fill"></div>
-      <div class="mota-hp-text">1000/1000</div>
-    `
-    this.topRail.appendChild(hpBar)
-    return hpBar
+  private createHpLabel(): HTMLElement {
+    const label = document.createElement('div')
+    label.className = 'mota-hp-text'
+    this.topRail.appendChild(label)
+    return label
   }
 
   private createFloorName(): HTMLElement {
@@ -93,15 +89,9 @@ export class UiLayer {
     this.modalTextEl.textContent = ''
   }
 
-  updateHero(hero: HeroSnapshot, floorId = '') {
-    const pct = Math.max(0, Math.min(100, (hero.hp / hero.hpMax) * 100))
-    const fill = this.hpBar.querySelector('.mota-hp-fill') as HTMLElement
-    const text = this.hpBar.querySelector('.mota-hp-text') as HTMLElement
-    if (fill) fill.style.width = `${pct}%`
-    if (text)
-      text.textContent = floorPalette(floorId)
-        ? `生命 ${hero.hp.toLocaleString('zh-CN')}`
-        : `${hero.hp}/${hero.hpMax}`
+  updateHero(hero: HeroSnapshot) {
+    // Legacy pickups can raise HP above hpMax; it is not a global health cap.
+    this.hpLabel.textContent = `生命 ${hero.hp.toLocaleString('zh-CN')}`
   }
 
   updateFloorName(name: string) {

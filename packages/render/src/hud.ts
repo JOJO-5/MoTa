@@ -211,7 +211,6 @@ export class Hud {
       }
       this.lastInventorySignature = ''
     }
-    const hpPct = Math.max(0, Math.min(100, (hero.hp / Math.max(1, hero.hpMax)) * 100))
     const manaPct = Math.max(0, Math.min(100, (hero.mana / Math.max(1, hero.manaMax)) * 100))
     const doubleSlashActive = flags.skill === 1 || flags.skill === true
     this.identityEl.innerHTML = `
@@ -220,13 +219,7 @@ export class Hud {
       <small>菲利安 · LEVEL ${hero.level}</small>
     `
     this.vitalityEl.innerHTML = `
-      ${
-        pilot
-          ? `<div class="mota-hud__vitality-label"><span>当前生命</span><b>${hero.hp.toLocaleString('en-US')}</b></div>`
-          : `<div class="mota-hud__vitality-label"><span>生命值</span><b>${hero.hp} / ${hero.hpMax}</b></div>
-          <div class="mota-hud__hp-track"><i class="mota-hud__hp-fill" style="width:${hpPct}%"></i></div>`
-      }
-
+      <div class="mota-hud__vitality-label"><span>当前生命</span><b>${hero.hp.toLocaleString('zh-CN')}</b></div>
       <div class="mota-hud__vitality-label mota-hud__mana-label"><span>魔力</span><b>${hero.mana} / ${hero.manaMax}</b></div>
       <div class="mota-hud__mana-track"><i class="mota-hud__mana-fill" style="width:${manaPct}%"></i></div>
       <div class="mota-hud__skill-state ${doubleSlashActive ? 'is-active' : ''}">
