@@ -57,6 +57,44 @@ describe('eventMachine', () => {
     expect(State.flags.branch).toBe(true)
   })
 
+  it('names the required shield without changing the equipment gate', () => {
+    const ctx = { floorId: 'JX5', x: 8, y: 1, eventIndex: 0, eventCount: 1 }
+    const events: Event[] = [
+      {
+        type: 'if',
+        condition: "core.hasEquip('shield4')",
+        true: [{ type: 'setFlag', name: 'rewardGranted', value: 'true' }],
+        false: ['你的潜质无法接受新的防具。'],
+      },
+    ]
+    ;(globalThis as Record<string, unknown>).__towerData = {
+      items: { shield4: { name: '圣光盾' } },
+    }
+    eventMachine.start(events, ctx)
+    expect(State.ui.modal).toBe('你的潜质无法接受新的防具。\n需先取得「圣光盾」。')
+    expect(State.flags.rewardGranted).toBeUndefined()
+    eventMachine.resume()
+    dispatch({ type: 'SET_HERO', hero: { items: ['shield4'] } })
+    eventMachine.start(events, ctx)
+    expect(State.ui.modal).toBeNull()
+    expect(State.flags.rewardGranted).toBe(true)
+  })
+
+  it('leaves the original dialogue intact if no equipment name is known', () => {
+    eventMachine.start(
+      [
+        {
+          type: 'if',
+          condition: "core.hasEquip('unknown')",
+          true: [],
+          false: ['你的潜质无法接受新的武器。'],
+        },
+      ],
+      { floorId: 'JX5', x: 8, y: 1, eventIndex: 0, eventCount: 1 }
+    )
+    expect(State.ui.modal).toBe('你的潜质无法接受新的武器。')
+  })
+
   it('keeps legacy switches local to their event tile and ignores the old shared flag', () => {
     const witch = { floorId: 'JX24', x: 13, y: 13, eventIndex: 0, eventCount: 1 }
     const tablet = { floorId: 'SM10', x: 7, y: 1, eventIndex: 0, eventCount: 1 }
