@@ -1560,7 +1560,7 @@ button.mota-hud__item:active {
 
 .mota-enemy-guide__enemy-title span {
   color: #85ead4;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -1569,7 +1569,7 @@ button.mota-hud__item:active {
 
 .mota-enemy-guide__enemy dl {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr));
   gap: 3px 7px;
   margin: 0;
 }
@@ -1581,9 +1581,16 @@ button.mota-hud__item:active {
 .mota-enemy-guide__enemy dd {
   margin: 0;
   color: #f4eee1;
-  font-size: 14px;
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.mota-enemy-guide__enemy .mota-enemy-guide__reward dd {
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .mota-enemy-guide__empty {

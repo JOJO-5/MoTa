@@ -990,7 +990,7 @@ test('the heart mirror scrolls to the last enemy stats without clipping the pane
     const x = Math.round(rect.x + rect.width / 2)
     const from = Math.round(rect.y + rect.height - 18)
     const to = Math.round(rect.y + 15)
-    for (let swipe = 0; swipe < 5; swipe++) {
+    for (let swipe = 0; swipe < 7; swipe++) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
       for (let step = 1; step <= 8; step++) {
         const y = Math.round(from + (to - from) * step / 8)
@@ -1007,7 +1007,8 @@ test('the heart mirror scrolls to the last enemy stats without clipping the pane
   await expect(stats).toContainText('生命')
   await expect(stats).toContainText('攻击')
   await expect(stats).toContainText('防御')
-  await expect(stats.locator('dd').first()).toHaveCSS('font-size', '14px')
+  await expect(stats.locator('dd').first()).toHaveCSS('font-size', '18px')
+  await expect(stats.locator('.mota-enemy-guide__reward dd')).toHaveCSS('font-size', '14px')
   if (mobile) await guide.getByRole('button', { name: '关闭怪物档案' }).tap()
   else await page.keyboard.press('Escape')
   await expect(guide).toBeHidden()
