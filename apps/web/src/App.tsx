@@ -5,7 +5,7 @@ import { Settings } from './components/Settings'
 import { DevTools } from './components/DevTools'
 import { Demo } from './components/Demo'
 import { initTower, listSaves, loadGame } from '@modern-mota/render'
-import { dispatch, eventMachine, State } from '@modern-mota/core'
+import { COMPLETED_ENDING_FLAG, dispatch, eventMachine, State } from '@modern-mota/core'
 import './styles/global.css'
 
 export type Screen = 'menu' | 'game' | 'settings' | 'save'
@@ -55,6 +55,8 @@ export function App() {
     .filter((save): save is NonNullable<typeof save> => save !== null)
     .sort((a, b) => b.timestamp - a.timestamp)[0]
 
+  const savedEnding = latestSave?.data.flags[COMPLETED_ENDING_FLAG]
+
   const startNewGame = (difficulty: Difficulty) => {
     eventMachine.stop()
     dispatch({ type: 'RESET' })
@@ -89,6 +91,7 @@ export function App() {
           onContinue={continueGame}
           onSettings={() => setScreen('settings')}
           hasSave={Boolean(latestSave)}
+          savedEnding={typeof savedEnding === 'string' ? savedEnding : undefined}
         />
       )}
       {screen === 'settings' && <Settings onClose={() => setScreen('menu')} />}

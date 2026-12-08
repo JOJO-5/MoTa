@@ -5,6 +5,8 @@ import { setLegacyItemCount, type ItemEffectData } from './item-effects.js'
 import type { Event } from '@modern-mota/data'
 import type { Direction, HeroSnapshot, RuntimeTileValue, TileOverride } from '../types.js'
 
+export const COMPLETED_ENDING_FLAG = '__motaCompletedEnding'
+
 export type EventContext = {
   floorId: string
   x: number
@@ -468,7 +470,11 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
       }
       case 'win':
       case 'lose': {
-        dispatch({ type: 'SET_UI', ui: { modal: String(raw.reason ?? raw.id ?? '事件已触发') } })
+        const outcome = String(raw.reason ?? raw.id ?? (raw.type === 'win' ? '已通关' : '事件已触发'))
+        if (raw.type === 'win') {
+          dispatch({ type: 'SET_FLAG', name: COMPLETED_ENDING_FLAG, value: outcome })
+        }
+        dispatch({ type: 'SET_UI', ui: { modal: outcome } })
         yield 'dialog'
         break
       }
