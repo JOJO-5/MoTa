@@ -285,6 +285,19 @@ function findLegacyShop(shopId: string): LegacyShop | null {
   return towerData?.shops?.find((shop) => shop.id === shopId) ?? null
 }
 
+function withEquipmentRequirement(condition: string, events: Event[]): Event[] {
+  const denial = events[0]
+  if (typeof denial !== 'string' || !/^你的潜质无法接受新的(?:武器|防具)。$/.test(denial))
+    return events
+
+  const match = condition.trim().match(/^core\.hasEquip\((['"])([\w-]+)\1\)$/)
+  if (!match) return events
+  const tower = (globalThis as Record<string, unknown>).__towerData as
+    { items?: Record<string, ItemEffectData> } | undefined
+  const name = tower?.items?.[match[2]!]?.name
+  return name ? [`${denial}\n需先取得「${name}」。`, ...events.slice(1)] : events
+}
+
 function* processEvents(events: Event[], context: EventContext): Generator<unknown, void, unknown> {
   for (let i = 0; i < events.length; i++) {
     const event = events[i]
@@ -325,9 +338,13 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
         break
       }
       case 'if': {
-        const condition = evaluateEventExpression(String(raw.condition ?? 'false'))
-        const branch = (condition ? raw.true : raw.false) as Event[] | undefined
-        yield* processEvents(branch ?? [], context)
+        const expression = String(raw.condition ?? 'false')
+        const condition = evaluateEventExpression(expression)
+        const branch = ((condition ? raw.true : raw.false) as Event[] | undefined) ?? []
+        yield* processEvents(
+          condition ? branch : withEquipmentRequirement(expression, branch),
+          context
+        )
         break
       }
       case 'switch': {
