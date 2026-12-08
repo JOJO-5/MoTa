@@ -416,3 +416,31 @@ describe('usable legacy items', () => {
     })
   })
 })
+
+describe('switching owned legacy equipment', () => {
+  const items = {
+    I357: { cls: 'equips', name: '攻击魔杖', canUseItemEffect: 'true', equip: { type: 4, value: { atk: 20 } } },
+    I358: { cls: 'equips', name: '防御魔杖', canUseItemEffect: 'true', equip: { type: 4, value: { def: 20 } } },
+    conditional: { cls: 'equips', canUseItemEffect: 'flag:secret', equip: { type: 4, value: { atk: 20 } } },
+  }
+
+  it('swaps an owned staff through its slot, including with legacy accessory saves', () => {
+    const ctx = { ...context([[0]]), items }
+    const hero = ctx.state.hero
+    Object.assign(hero, { atk: 306, def: 291, equipment: { accessory: 'I358', shield: 'shield3' }, items: ['I357', 'I358'] })
+    const swap = resolveItemUse('I357', ctx)
+    expect(swap).toMatchObject({ ok: true, consume: false, effect: { type: 'hero-patch', hero: { atk: 326, def: 271, equipment: { artifact: 'I357', shield: 'shield3' } } } })
+    if (swap.effect?.type !== 'hero-patch') throw Error('Expected equipment update')
+    Object.assign(hero, swap.effect.hero)
+    expect(resolveItemUse('I357', ctx)).toMatchObject({ ok: false, consume: false })
+    expect(resolveItemUse('I358', ctx)).toMatchObject({ ok: true, consume: false, effect: { type: 'hero-patch', hero: { atk: 306, def: 291, equipment: { artifact: 'I358', shield: 'shield3' } } } })
+    expect(hero.items).toEqual(['I357', 'I358'])
+  })
+
+  it('rejects gear not owned or with a legacy condition that is not implemented', () => {
+    const ctx = { ...context([[0]]), items }
+    ctx.state.hero.items = ['conditional']
+    expect(resolveItemUse('I357', ctx)).toMatchObject({ ok: false, consume: false })
+    expect(resolveItemUse('conditional', ctx)).toMatchObject({ ok: false, consume: false })
+  })
+})

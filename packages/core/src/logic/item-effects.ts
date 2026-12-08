@@ -1,4 +1,4 @@
-import { equipmentSlot, normalizeEquipment } from './equipment.js'
+import { equipmentPatch } from './equipment.js'
 import { dispatch, State } from '../state/store.js'
 
 export interface ItemEffectData {
@@ -45,28 +45,10 @@ function applyEquipment(
   item: ItemEffectData,
   itemsData: Record<string, ItemEffectData> | undefined
 ): ItemGrantResult {
-  const value = item.equip?.value ?? {}
-  const slot = equipmentSlot(item.equip?.type)
-  const equipment = normalizeEquipment(State.hero.equipment)
-  const previousId = equipment[slot]
   const towerData = (globalThis as Record<string, unknown>).__towerData as
     { items?: Record<string, ItemEffectData> } | undefined
-  const previousValue = previousId
-    ? (itemsData?.[previousId]?.equip?.value ?? towerData?.items?.[previousId]?.equip?.value ?? {})
-    : {}
-  const heroPatch: Record<string, number> = {}
-  for (const stat of ['atk', 'def', 'mdef'] as const) {
-    const oldBonus = Number(previousValue?.[stat]) || 0
-    const newBonus = Number(value[stat]) || 0
-    if (oldBonus || newBonus) heroPatch[stat] = State.hero[stat] - oldBonus + newBonus
-  }
-  dispatch({
-    type: 'SET_HERO',
-    hero: {
-      ...heroPatch,
-      equipment: { ...equipment, [slot]: itemId },
-    },
-  })
+  const hero = equipmentPatch(State.hero, itemId, item, (id) => itemsData?.[id] ?? towerData?.items?.[id])
+  dispatch({ type: 'SET_HERO', hero })
   addOwnedItem(itemId, Math.max(1, itemCount(itemId) + 1))
   return { applied: true, message: `装备${item.name ?? itemId}` }
 }

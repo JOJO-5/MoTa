@@ -167,7 +167,7 @@ export class InventoryGrid {
         <button type="button" class="mota-bag__dismiss" data-bag-dismiss aria-label="收起道具详情">×</button>
       </div>
       <p class="mota-bag__description"></p>
-      ${item.usable ? '<button type="button" class="mota-bag__use" data-bag-use>使用</button>' : ''}
+      ${item.usable ? `<button type="button" class="mota-bag__use" data-bag-use>${item.group === 'equipment' ? '装备' : '使用'}</button>` : ''}
     `
     this.detail.querySelector('strong')!.textContent = item.name
     const equipped = this.slots.get(item.id)
