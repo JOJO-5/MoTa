@@ -7,9 +7,10 @@ interface Props {
   onContinue: () => void
   onSettings: () => void
   hasSave: boolean
+  savedEnding?: string
 }
 
-export function MainMenu({ onStart, onContinue, onSettings, hasSave }: Props) {
+export function MainMenu({ onStart, onContinue, onSettings, hasSave, savedEnding }: Props) {
   const [difficulty, setDifficulty] = useState<Difficulty>(3)
   const baseUrl =
     (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'
@@ -54,7 +55,7 @@ export function MainMenu({ onStart, onContinue, onSettings, hasSave }: Props) {
           </button>
           <button className="menu-button" onClick={onContinue} disabled={!hasSave}>
             <span>继续游戏</span>
-            <small>LOAD</small>
+            <small title={savedEnding}>{savedEnding ? '已通关' : 'LOAD'}</small>
           </button>
           <button className="menu-button" onClick={onSettings}>
             <span>游戏设置</span>

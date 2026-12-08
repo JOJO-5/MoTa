@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { eventMachine } from './event-machine.js'
+import { COMPLETED_ENDING_FLAG, eventMachine } from './event-machine.js'
 import { evaluate } from './expr.js'
 import { dispatch, State, createInitialState } from '../state/store.js'
 import type { Event } from '@modern-mota/data'
@@ -19,6 +19,18 @@ describe('eventMachine', () => {
     eventMachine.start(events, { floorId: 'MT0', x: 6, y: 6, eventIndex: 0, eventCount: 2 })
     expect(State.values.coins).toBe(100)
     expect(State.flags.talked).toBe(true)
+  })
+
+  it('records a completed ending only after a win event', () => {
+    const context = { floorId: 'Dark2', x: 7, y: 2, eventIndex: 0, eventCount: 1 }
+    eventMachine.start([{ type: 'lose', reason: '战败' }], context)
+    expect(State.flags[COMPLETED_ENDING_FLAG]).toBeUndefined()
+
+    eventMachine.stop()
+    eventMachine.start([{ type: 'win', reason: '寒冰杖通关，成功破坏黑暗晶石' }], context)
+    expect(State.flags[COMPLETED_ENDING_FLAG]).toBe('寒冰杖通关，成功破坏黑暗晶石')
+    dispatch({ type: 'RESET' })
+    expect(State.flags[COMPLETED_ENDING_FLAG]).toBeUndefined()
   })
 
   it('applies the original status:lv shop command to the visible hero level', () => {
