@@ -4,6 +4,8 @@ import { TILE_SIZE } from './constants.js'
 export type ModernTileKind =
   | { kind: 'ground'; variant: 'stone' }
   | { kind: 'wall'; variant: 'basalt' | 'starlit' }
+  | { kind: 'mechanism'; variant: 'yellow' | 'blue' | 'red' | 'green' | 'neutral' }
+  | { kind: 'hazard'; variant: 'cold' | 'lava' | 'poison' | 'weak' | 'curse' }
   | { kind: 'stair'; variant: 'up' | 'down' }
   | { kind: 'door'; variant: 'yellow' | 'blue' | 'red' | 'green' | 'special' | 'steel' }
   | {
@@ -24,7 +26,34 @@ export type ModernTileKind =
   | { kind: 'shop'; variant: 'vending' | 'trade' | 'counter' }
   | { kind: 'unknown'; variant: 'rune' }
 
-type MapsData = Record<string, { cls: string; id: string; canPass?: boolean }>
+export type ModernMapsData = Record<
+  string,
+  {
+    cls: string
+    id: string
+    canPass?: boolean
+    trigger?: string
+    doorInfo?: { keys?: Record<string, number> }
+  }
+>
+
+type MechanismVariant = Extract<ModernTileKind, { kind: 'mechanism' }>['variant']
+type HazardVariant = Extract<ModernTileKind, { kind: 'hazard' }>['variant']
+
+const MECHANISMS: Record<string, MechanismVariant> = {
+  yellowKey: 'yellow',
+  blueKey: 'blue',
+  redKey: 'red',
+  greenKey: 'green',
+}
+
+const HAZARDS: Record<string, HazardVariant> = {
+  IceNet: 'cold',
+  lavaNet: 'lava',
+  poisonNet: 'poison',
+  weakNet: 'weak',
+  curseNet: 'curse',
+}
 
 const KEY_VARIANTS: Record<string, ModernTileKind & { kind: 'item' }> = {
   yellowKey: { kind: 'item', variant: 'yellow-key' },
@@ -42,7 +71,7 @@ const DOOR_VARIANTS: Record<string, ModernTileKind & { kind: 'door' }> = {
   steelDoor: { kind: 'door', variant: 'steel' },
 }
 
-export function resolveModernTileKind(tileId: number, maps: MapsData): ModernTileKind {
+export function resolveModernTileKind(tileId: number, maps: ModernMapsData): ModernTileKind {
   const entry = maps[String(tileId)]
   if (tileId >= 10000 && entry?.canPass) return { kind: 'ground', variant: 'stone' }
   if (tileId >= 10000) return { kind: 'wall', variant: 'basalt' }
@@ -66,6 +95,16 @@ export function resolveModernTileKind(tileId: number, maps: MapsData): ModernTil
     if (entry.id === 'A365' || entry.id === 'A459') return { kind: 'shop', variant: 'vending' }
   }
   if (entry.cls === 'animates' && DOOR_VARIANTS[entry.id]) return DOOR_VARIANTS[entry.id]
+  if (entry.cls === 'animates' && HAZARDS[entry.id]) {
+    return { kind: 'hazard', variant: HAZARDS[entry.id] }
+  }
+  if (!entry.canPass && entry.trigger === 'openDoor' && entry.doorInfo) {
+    const keys = Object.keys(entry.doorInfo.keys ?? {})
+    return {
+      kind: 'mechanism',
+      variant: keys.length === 1 ? (MECHANISMS[keys[0]!] ?? 'neutral') : 'neutral',
+    }
+  }
   if (entry.cls === 'items') {
     if (KEY_VARIANTS[entry.id]) return KEY_VARIANTS[entry.id]
     if (entry.id.includes('Gem')) return { kind: 'item', variant: 'gem' }
@@ -204,6 +243,48 @@ export function drawModernTile(
     } else {
       graphics.fillTriangle(px + 8, py + 15, px + 24, py + 15, px + 16, py + 25)
       graphics.fillRect(px + 13, py + 7, 6, 8)
+    }
+    return graphics
+  }
+
+  if (kind.kind === 'mechanism') {
+    const color = kind.variant === 'neutral' ? 0xc0bed2 : DOOR_COLORS[kind.variant]
+    drawPixelRect(graphics, px + 2, py + 2, 28, 28, 0x0d101b)
+    graphics.lineStyle(2, color, 1)
+    graphics.strokeRoundedRect(px + 4, py + 4, 24, 24, 3)
+    // A wide crossbar and central latch separate mechanisms from walkable runes.
+    drawPixelRect(graphics, px + 6, py + 13, 20, 6, color)
+    drawPixelRect(graphics, px + 12, py + 10, 8, 12, 0x131522)
+    graphics.lineStyle(1, color, 1)
+    graphics.strokeRect(px + 12, py + 10, 8, 12)
+    drawPixelRect(graphics, px + 15, py + 13, 2, 5, color)
+    return graphics
+  }
+
+  if (kind.kind === 'hazard') {
+    const colors: Record<HazardVariant, [number, number]> = {
+      cold: [0x153c54, 0x9deaff],
+      lava: [0x4c2115, 0xffac62],
+      poison: [0x203f28, 0xc1e778],
+      weak: [0x463619, 0xf8d484],
+      curse: [0x45264d, 0xe8a4eb],
+    }
+    const [base, accent] = colors[kind.variant]
+    graphics.fillStyle(base, 1)
+    graphics.fillRoundedRect(px + 2, py + 2, 28, 28, 5)
+    graphics.lineStyle(1, accent, 0.92)
+    graphics.strokeRoundedRect(px + 3, py + 3, 26, 26, 4)
+    if (kind.variant === 'cold') {
+      // Three crossed strokes read as ice even when hue is hard to distinguish.
+      graphics.lineStyle(2, accent, 1)
+      graphics.lineBetween(px + 16, py + 8, px + 16, py + 24)
+      graphics.lineBetween(px + 9, py + 12, px + 23, py + 20)
+      graphics.lineBetween(px + 9, py + 20, px + 23, py + 12)
+    } else {
+      graphics.fillStyle(accent, 1)
+      graphics.fillTriangle(px + 16, py + 7, px + 25, py + 24, px + 7, py + 24)
+      drawPixelRect(graphics, px + 15, py + 12, 2, 6, base)
+      drawPixelRect(graphics, px + 15, py + 20, 2, 2, base)
     }
     return graphics
   }

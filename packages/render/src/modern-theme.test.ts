@@ -48,6 +48,42 @@ describe('modern gameplay skin mapping', () => {
     expect(resolveModernTileKind(4, passable)).toEqual({ kind: 'unknown', variant: 'rune' })
   })
 
+  it('distinguishes legacy lock mechanisms without relabeling decorative or passable tiles', () => {
+    const mechanism = {
+      cls: 'animates',
+      id: 'A479',
+      trigger: 'openDoor',
+      doorInfo: { keys: { yellowKey: 1 } },
+    }
+    expect(resolveModernTileKind(479, { '479': mechanism })).toEqual({
+      kind: 'mechanism',
+      variant: 'yellow',
+    })
+    expect(resolveModernTileKind(479, { '479': { ...mechanism, canPass: true } }).kind).toBe(
+      'unknown'
+    )
+    expect(
+      resolveModernTileKind(422, { '422': { ...mechanism, id: 'A422', doorInfo: { keys: {} } } })
+    ).toEqual({ kind: 'mechanism', variant: 'neutral' })
+    expect(
+      resolveModernTileKind(371, { '371': { cls: 'animates', id: 'A371', doorInfo: { keys: {} } } })
+        .kind
+    ).toBe('unknown')
+  })
+
+  it.each([
+    ['IceNet', 'cold'],
+    ['lavaNet', 'lava'],
+    ['poisonNet', 'poison'],
+    ['weakNet', 'weak'],
+    ['curseNet', 'curse'],
+  ])('marks %s as a %s hazard rather than plain floor', (id, variant) => {
+    expect(resolveModernTileKind(478, { '478': { cls: 'animates', id, canPass: true } })).toEqual({
+      kind: 'hazard',
+      variant,
+    })
+  })
+
   it('keeps explicitly passable tileset cells visually walkable', () => {
     expect(resolveModernTileKind(10113, maps)).toEqual({ kind: 'ground', variant: 'stone' })
   })
