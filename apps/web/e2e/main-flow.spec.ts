@@ -653,6 +653,24 @@ async function closeLateBossDialogue(page: Page) {
   await expect.poll(async () => (await state(page))?.modal).toBeNull()
 }
 
+test('the MT25 north landing can return to mirror tower before the boss', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await lateFloorFixture(page, 'JX24', 6, 1)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT25')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 5, y: 1 })
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 6, y: 1 })
+  // The pre-boss barrier must still block passage into the main tower.
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 6, y: 1 })
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await state(page))?.floorId).toBe('JX24')
+  await expect.poll(async () => (await state(page))?.position).toEqual({ x: 5, y: 1 })
+})
+
 test('MT20 boss flag opens the route to MT21', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium')
   await lateFloorFixture(page, 'MT20', 7, 3)

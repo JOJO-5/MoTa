@@ -33,7 +33,7 @@
     },
     "5,1": {
       "trigger": null,
-      "enable": false,
+      "enable": true,
       "noPass": null,
       "displayDamage": true,
       "opacity": 1,
