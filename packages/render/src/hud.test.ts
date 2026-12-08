@@ -40,9 +40,8 @@ describe('Hud', () => {
 
     expect(host.querySelector('.mota-hud')?.textContent).toContain('勇者档案')
     expect(host.querySelector('.mota-hud__portrait')).not.toBeNull()
-    expect((host.querySelector('.mota-hud__hp-fill') as HTMLElement | null)?.style.width).toBe(
-      '75%'
-    )
+    expect(host.querySelector('.mota-hud__vitality-label')?.textContent).toBe('当前生命750')
+    expect(host.querySelector('.mota-hud__hp-track')).toBeNull()
     expect(host.querySelector('.mota-hud__mana-track')).not.toBeNull()
     expect(host.querySelector('.mota-hud__skill-state')?.textContent).toContain('未开启')
     expect(host.querySelector('.mota-hud__equipment')?.textContent).toContain('铁剑')
@@ -95,7 +94,7 @@ describe('Hud', () => {
 })
 
 describe('pilot inventory', () => {
-  it('starts on usable tools, switches to real HP, and restores the original UI off the pilot floors', () => {
+  it('starts on usable tools and shows current HP in both layouts', () => {
     const host = document.createElement('div')
     const hud = new Hud(host)
     const hero = createInitialState('MT18', 6, 6).hero
@@ -121,7 +120,8 @@ describe('pilot inventory', () => {
     hud.update(hero, defs)
     expect(items.hidden).toBe(false)
     expect(character.hidden).toBe(false)
-    expect(character.querySelector('.mota-hud__hp-track')).not.toBeNull()
+    expect(character.querySelector('.mota-hud__vitality-label')?.textContent).toBe('当前生命764,366')
+    expect(character.querySelector('.mota-hud__hp-track')).toBeNull()
     hud.destroy()
   })
 })

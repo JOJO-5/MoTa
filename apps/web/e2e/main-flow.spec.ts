@@ -1076,3 +1076,13 @@ test('the heart mirror scrolls to the last enemy stats without clipping the pane
   else await page.keyboard.press('Escape')
   await expect(guide).toBeHidden()
 })
+
+test('the map HUD shows actual current HP without an artificial maximum', async ({ page }) => {
+  await startGame(page)
+  const hp = page.locator('.mota-ui-top-rail .mota-hp-text')
+  await expect(hp).toBeVisible()
+  await expect(hp).toHaveText(/^生命 [\d,]+$/)
+  await lateFloorFixture(page, 'Dark2', 7, 2)
+  await expect(hp).toHaveText('生命 100,000')
+  await expect(page.locator('.mota-hp-fill')).toHaveCount(0)
+})
