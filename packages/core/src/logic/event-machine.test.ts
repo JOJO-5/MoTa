@@ -349,8 +349,8 @@ describe('eventMachine', () => {
     expect(State.hero.exp).toBe(5)
   })
 
-  it('opens a legacy shop and executes the selected affordable purchase', () => {
-    dispatch({ type: 'SET_HERO', hero: { money: 30 } })
+  it('repeats purchases in the same shop with fresh prices and affordability', () => {
+    dispatch({ type: 'SET_HERO', hero: { money: 41 } })
     ;(globalThis as Record<string, unknown>).__towerData = {
       shops: [
         {
@@ -382,8 +382,52 @@ describe('eventMachine', () => {
     expect(State.ui.modal).toContain('花费20金币')
     expect(State.ui.modal).toContain('攻击力3点')
     eventMachine.resume()
-    expect(State.hero.money).toBe(10)
+    expect(State.hero.money).toBe(21)
     expect(State.hero.atk).toBe(13)
+    expect(State.ui.modal).toContain('花费21金币')
+    expect(State.ui.modal).toContain('当前金币：21')
+    eventMachine.resume()
+    expect(State.hero.money).toBe(0)
+    expect(State.hero.atk).toBe(16)
+    expect(State.ui.modal).toContain('花费22金币')
+    expect(State.ui.modal).toContain('资源不足')
+    expect(State.ui.modal).not.toContain('攻击力3点')
+    eventMachine.resume()
+    expect(eventMachine.getState()).toBe('idle')
+    expect(State.ui.modal).toBeNull()
+  })
+
+  it('does not auto-select a different sale when the selected key runs out', () => {
+    dispatch({ type: 'SET_HERO', hero: { money: 0, keys: { yellowKey: 1, blueKey: 1 } } })
+    ;(globalThis as Record<string, unknown>).__towerData = {
+      shops: [{
+        id: 'sell',
+        text: '卖钥匙',
+        choices: [
+          {
+            text: '黄铜钥匙（10金币）',
+            need: 'item:yellowKey>=1',
+            action: [
+              { type: 'setValue', name: 'item:yellowKey', operator: '-=', value: '1' },
+              { type: 'setValue', name: 'status:money', operator: '+=', value: '10' },
+            ],
+          },
+          { text: '水晶钥匙（40金币）', need: 'item:blueKey>=1', action: [] },
+        ],
+      }],
+    }
+    eventMachine.start([{ type: 'openShop', id: 'sell' }] as Event[], {
+      floorId: 'JX18', x: 1, y: 1, eventIndex: 0, eventCount: 1,
+    })
+    eventMachine.resume()
+    expect(State.hero.money).toBe(10)
+    expect(State.hero.keys.yellowKey).toBe(0)
+    expect(State.ui.modal).not.toContain('黄铜钥匙')
+    expect(State.ui.modal).toContain('水晶钥匙')
+    expect(State.ui.modal).toContain('▶ 0. 离开商店（不购买）')
+    eventMachine.resume()
+    expect(State.hero.keys.blueKey).toBe(1)
+    expect(State.ui.modal).toBeNull()
   })
 
   it('labels a legacy shop and lets the player leave without purchasing', () => {

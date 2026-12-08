@@ -365,6 +365,51 @@ test('a player with zero gold can clearly leave the fifth-floor vending machine'
   await expect(page.locator('body')).toContainText('💰 0')
 })
 
+test('fifth-floor shop supports two consecutive purchases and exits without a third', async ({ page }, testInfo) => {
+  const touch = testInfo.project.name === 'mobile-pixel-7'
+  const input = (key: string, label: string) =>
+    touch ? page.getByRole('button', { name: label }).tap() : page.keyboard.press(key)
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const save = JSON.parse(localStorage.getItem(key)!)
+    save.floorId = save.data.floorId = 'MT5'
+    save.data.position = { x: 2, y: 2 }
+    save.data.hero.money = 65
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT5')
+  const readHero = () => page.evaluate(() => {
+    const { hero } = (window as unknown as {
+      __gameStore: { getState(): { state: { hero: { atk: number; money: number } } } }
+    }).__gameStore.getState().state
+    return { atk: hero.atk, money: hero.money }
+  })
+  const attack = (await readHero()).atk
+  await input('ArrowUp', '向上移动')
+  await expect.poll(async () => (await state(page))?.modal).toContain('花费20金币')
+  await input('ArrowDown', '向下移动')
+  await expect.poll(async () => (await state(page))?.modal).toContain('▶ 2. 攻击力3点')
+  await expect.poll(async () => (await state(page))?.modal).toContain('当前金币：65')
+  await input('Enter', '确认或继续')
+  await expect.poll(readHero).toEqual({ atk: attack + 3, money: 45 })
+  await expect.poll(async () => (await state(page))?.modal).toContain('花费21金币')
+  await expect.poll(async () => (await state(page))?.modal).toContain('▶ 2. 攻击力3点')
+  await input('Enter', '确认或继续')
+  await expect.poll(readHero).toEqual({ atk: attack + 6, money: 24 })
+  await expect.poll(async () => (await state(page))?.modal).toContain('花费22金币')
+  await input('ArrowDown', '向下移动')
+  await expect.poll(async () => (await state(page))?.modal).toContain('▶ 3. 防御力3点')
+  await input('ArrowDown', '向下移动')
+  await expect.poll(async () => (await state(page))?.modal).toContain('▶ 0. 离开商店（不购买）')
+  await input('Enter', '确认或继续')
+  await expect.poll(async () => (await state(page))?.modal).toBeNull()
+  await expect.poll(readHero).toEqual({ atk: attack + 6, money: 24 })
+})
+
 test('short phone screens keep difficulty and every title action in view', async ({
   page,
 }, testInfo) => {

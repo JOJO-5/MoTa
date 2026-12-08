@@ -37,6 +37,7 @@ export type LegacyEventContainer = {
 }
 
 type PendingChoice = {
+  text: string
   choices: Array<{ text: string; action: Event[]; cancel?: boolean }>
   index: number
 }
@@ -252,6 +253,18 @@ function formatChoices(text: string, choices: PendingChoice['choices'], index: n
   return `${title}${choices.map((choice, i) => `${i === index ? '▶' : ' '} ${choice.cancel ? '0' : i + 1}. ${choice.text}`).join('\n')}`
 }
 
+function* selectChoice(
+  text: string,
+  choices: PendingChoice['choices'],
+  index = 0
+): Generator<'choice', PendingChoice['choices'][number] | undefined, unknown> {
+  pendingChoice = { text, choices, index }
+  dispatch({ type: 'SET_UI', ui: { modal: formatChoices(text, choices, index) } })
+  const selectedIndex = yield 'choice'
+  pendingChoice = null
+  return choices[Math.max(0, Math.min(choices.length - 1, Number(selectedIndex) || 0))]
+}
+
 type LegacyShop = {
   id: string
   text?: string
@@ -375,17 +388,7 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
               }))
           : []
         if (choices.length === 0) break
-        pendingChoice = { choices, index: 0 }
-        dispatch({
-          type: 'SET_UI',
-          ui: { modal: formatChoices(String(raw.text ?? ''), choices, 0) },
-        })
-        const selectedIndex = yield 'choice'
-        const choice =
-          pendingChoice.choices[
-            Math.max(0, Math.min(pendingChoice.choices.length - 1, Number(selectedIndex) || 0))
-          ]
-        pendingChoice = null
+        const choice = yield* selectChoice(String(raw.text ?? ''), choices)
         if (choice?.cancel) return
         if (choice) yield* processEvents(choice.action, context)
         break
@@ -475,27 +478,29 @@ function* processEvents(events: Event[], context: EventContext): Generator<unkno
           dispatch({ type: 'SET_UI', ui: { floorMsg: `商店 ${String(raw.id ?? '')} 尚未配置` } })
           break
         }
-        const purchaseChoices = (shop.choices ?? [])
-          .filter((choice) => !choice.need || Boolean(evaluateEventExpression(choice.need)))
-          .map((choice) => ({
+        let previousPurchase: NonNullable<LegacyShop['choices']>[number] | undefined
+        const shopFloor = State.floorId
+        while (State.floorId === shopFloor && State.hero.hp > 0) {
+          const affordable = (shop.choices ?? [])
+            .filter((choice) => !choice.need || Boolean(evaluateEventExpression(choice.need)))
+          const choices: PendingChoice['choices'] = affordable.map((choice) => ({
             text: renderLegacyText(choice.text),
             action: Array.isArray(choice.action) ? choice.action : [],
           }))
-        const choices = [
-          ...purchaseChoices,
-          { text: '离开商店（不购买）', action: [], cancel: true },
-        ]
-        const availability = purchaseChoices.length ? '' : '\n暂无可购买项目（资源不足）'
-        yield* processEvents(
-          [
-            {
-              type: 'choices',
-              text: `【商店】\n${renderLegacyText(shop.text)}\n当前金币：${State.hero.money}${availability}`,
-              choices,
-            } as Event,
-          ],
-          context
-        )
+          choices.push({ text: '离开商店（不购买）', action: [], cancel: true })
+          const availability = affordable.length ? '' : '\n暂无可购买项目（资源不足）'
+          const balance = (shop.choices ?? []).some((choice) => choice.need?.includes('status:exp'))
+            ? `当前经验：${State.hero.exp}`
+            : `当前金币：${State.hero.money}`
+          const text = `【商店】\n${renderLegacyText(shop.text)}\n${balance}${availability}`
+          const previousIndex = previousPurchase ? affordable.indexOf(previousPurchase) : 0
+          // If the same purchase is now unavailable, select the safe exit instead
+          // of silently moving the cursor to a different item.
+          const choice = yield* selectChoice(text, choices, previousIndex < 0 ? choices.length - 1 : previousIndex)
+          if (!choice || choice.cancel) break
+          previousPurchase = affordable[choices.indexOf(choice)]
+          yield* processEvents(choice.action, context)
+        }
         break
       }
       case 'exit': {
@@ -657,7 +662,7 @@ export const eventMachine: EventMachine = {
       (pendingChoice.index + delta + pendingChoice.choices.length) % pendingChoice.choices.length
     dispatch({
       type: 'SET_UI',
-      ui: { modal: formatChoices('', pendingChoice.choices, pendingChoice.index) },
+      ui: { modal: formatChoices(pendingChoice.text, pendingChoice.choices, pendingChoice.index) },
     })
   },
 }
