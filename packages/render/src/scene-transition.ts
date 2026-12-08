@@ -994,7 +994,9 @@ export class GameScene extends Phaser.Scene {
         })
       }
     }
-    const host = (this.game.canvas?.parentElement as HTMLElement | null) ?? document.body
+    // The game board uses touch-action:none for drag/tap input. Keep the
+    // guide outside it so touch scrolling is handled natively.
+    const host = this.game.canvas?.closest<HTMLElement>('.game-screen') ?? document.body
     this.enemyGuide ??= new EnemyGuide(host)
     this.enemyGuide.showFloor(visibleEnemies)
   }

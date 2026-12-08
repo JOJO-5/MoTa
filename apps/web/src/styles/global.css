@@ -1430,158 +1430,166 @@ button.mota-hud__item:active {
 }
 
 .mota-enemy-guide {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 900;
-  display: grid;
-  place-items: center;
-  padding: 22px;
-  background: rgba(2, 6, 11, 0.88);
-  backdrop-filter: blur(3px);
-  pointer-events: auto;
+  width: min(880px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  height: min(750px, calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #967945;
+  border-radius: 12px;
+  background: #101925;
+  color: #e9e4d7;
+  box-shadow: 0 22px 60px #000b;
+}
+
+.mota-enemy-guide::backdrop {
+  background: #03070ddc;
 }
 
 .mota-enemy-guide__card {
-  width: 100%;
-  max-height: 100%;
-  overflow: hidden;
-  border: 1px solid rgba(243, 200, 91, 0.7);
-  background: linear-gradient(145deg, rgba(22, 31, 42, 0.98), rgba(5, 10, 17, 0.99)), var(--panel);
-  box-shadow:
-    0 22px 60px rgba(0, 0, 0, 0.65),
-    inset 0 0 36px rgba(101, 227, 211, 0.04);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
 .mota-enemy-guide__header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px 9px;
-  border-bottom: 1px solid rgba(243, 200, 91, 0.24);
+  padding: 10px 14px;
+  border-bottom: 1px solid #705e40;
 }
 
 .mota-enemy-guide__header span {
-  color: var(--cyan);
-  font-size: 7px;
-  letter-spacing: 0.2em;
+  color: #82dbd1;
+  font-size: 10px;
+  letter-spacing: 0.18em;
 }
 
 .mota-enemy-guide__header h2 {
   margin: 2px 0 0;
   color: #ffe29a;
-  font-family: 'STKaiti', 'KaiTi', serif;
-  font-size: 18px;
-  letter-spacing: 0.12em;
+  font-size: 20px;
 }
 
 .mota-enemy-guide__close {
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border: 1px solid rgba(243, 200, 91, 0.42);
-  border-radius: 0;
-  background: rgba(6, 12, 20, 0.72);
+  border: 1px solid #8e754c;
+  border-radius: 8px;
+  background: #192630;
   color: #ffe29a;
-  font-size: 18px;
+  font-size: 25px;
 }
 
 .mota-enemy-guide__hint {
-  margin: 0;
-  padding: 8px 14px;
-  color: #7f8d98;
-  font-size: 7px;
+  flex: none;
+  padding: 7px 14px;
+  color: #c0c9d2;
+  font-size: 12px;
 }
 
 .mota-enemy-guide__list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  max-height: 320px;
-  padding: 0 14px 14px;
-  overflow-y: auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+  padding: 2px 12px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-gutter: stable;
+}
+
+.mota-enemy-guide__list:focus-visible {
+  outline: 2px solid #82dbd1;
+  outline-offset: -2px;
 }
 
 .mota-enemy-guide__enemy {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 8px;
   padding: 8px;
-  border: 1px solid rgba(101, 227, 211, 0.2);
-  background: rgba(5, 13, 21, 0.78);
+  border: 1px solid #34515e;
+  border-radius: 7px;
+  background: #07111a;
 }
 
-.mota-enemy-guide__enemy.is-danger {
-  border-color: rgba(220, 79, 79, 0.36);
-}
+.mota-enemy-guide__enemy.is-danger { border-color: #85515a; }
 
 .mota-enemy-guide__portrait-frame {
+  grid-row: span 2;
   display: grid;
-  min-height: 96px;
-  margin: -1px -1px 7px;
   place-items: center;
-  border-bottom: 1px solid rgba(139, 159, 179, 0.16);
-  background:
-    radial-gradient(circle at 50% 42%, rgba(101, 227, 211, 0.12), transparent 62%),
-    linear-gradient(180deg, rgba(17, 37, 50, 0.72), rgba(3, 10, 17, 0.36));
+  align-self: start;
+  border-radius: 5px;
+  background: radial-gradient(circle, #23434e, #0f1b25);
 }
 
 .mota-enemy-guide__portrait {
-  width: 88px;
-  height: 88px;
+  width: 56px;
+  height: 56px;
   background-repeat: no-repeat;
   image-rendering: pixelated;
-  filter: drop-shadow(0 7px 7px rgba(0, 0, 0, 0.82));
 }
 
 .mota-enemy-guide__enemy-title {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 5px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid rgba(139, 159, 179, 0.14);
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
 }
 
 .mota-enemy-guide__enemy-title strong {
-  color: #f1ddb0;
-  font-size: 9px;
+  color: #ffe4ad;
+  font-size: 16px;
+  overflow-wrap: anywhere;
 }
 
 .mota-enemy-guide__enemy-title span {
-  color: #6fe0c7;
-  font-size: 6px;
+  color: #85ead4;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-.mota-enemy-guide__enemy.is-danger .mota-enemy-guide__enemy-title span {
-  color: #ee817a;
-}
+.mota-enemy-guide__enemy.is-danger .mota-enemy-guide__enemy-title span { color: #ffada7; }
 
 .mota-enemy-guide__enemy dl {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 4px 8px;
-  margin: 7px 0 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px 7px;
+  margin: 0;
 }
 
-.mota-enemy-guide__enemy dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-}
+.mota-enemy-guide__reward { grid-column: 1 / -1; }
 
-.mota-enemy-guide__enemy dt {
-  color: #62717d;
-  font-size: 6px;
-}
+.mota-enemy-guide__enemy dt { color: #a9bac7; font-size: 12px; }
 
 .mota-enemy-guide__enemy dd {
   margin: 0;
-  color: #bfc9ce;
-  font-size: 7px;
+  color: #f4eee1;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .mota-enemy-guide__empty {
   grid-column: 1 / -1;
-  padding: 28px;
-  color: #76848e;
-  font-size: 9px;
+  padding: 24px;
+  color: #c0c9d2;
   text-align: center;
 }
 
@@ -3187,4 +3195,36 @@ button.mota-hud__item:active {
 
   .mota-quickbar__tools { justify-content: flex-end; }
   .mobile-controls { margin-top: 0; }
+}
+
+/* Reserve width for the desktop backpack instead of letting it cover the board. */
+@media (min-width: 761px) and (min-height: 540px) and (pointer: fine) {
+  .game-screen {
+    --desktop-bag: clamp(244px, 27vw, 362px);
+    --desktop-board: min(640px, calc(100dvh - 72px), calc(100vw - var(--desktop-bag) - 44px));
+    width: calc(var(--desktop-board) + var(--desktop-bag) + 16px);
+    height: calc(var(--desktop-board) + 48px);
+    min-height: 0;
+    justify-content: flex-start;
+  }
+
+  .game-container {
+    flex: none;
+    width: var(--desktop-board);
+    height: var(--desktop-board);
+  }
+
+  .game-container canvas {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  .game-container .mota-hud {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 16px);
+    right: auto;
+    width: var(--desktop-bag);
+    max-height: 100%;
+  }
 }
