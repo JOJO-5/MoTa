@@ -29,7 +29,7 @@ function battleForecast(entry: EnemyGuideEntry): string {
 }
 
 export class EnemyGuide {
-  private container: HTMLElement | null = null
+  private container: HTMLDialogElement | null = null
 
   constructor(private readonly host: HTMLElement = document.body) {}
 
@@ -51,7 +51,7 @@ export class EnemyGuide {
 
   showFloor(enemies: EnemyGuideEntry[]) {
     this.hide()
-    this.container = document.createElement('div')
+    this.container = document.createElement('dialog')
     this.container.className = 'mota-enemy-guide'
     this.container.setAttribute('role', 'dialog')
     this.container.setAttribute('aria-modal', 'true')
@@ -62,8 +62,8 @@ export class EnemyGuide {
           <div><span>MIRROR ARCHIVE</span><h2>本层怪物</h2></div>
           <button class="mota-enemy-guide__close" type="button" aria-label="关闭怪物档案">×</button>
         </header>
-        <p class="mota-enemy-guide__hint">心镜已记录当前楼层可见魔物与交战预估</p>
-        <div class="mota-enemy-guide__list">
+        <p class="mota-enemy-guide__hint">心镜记录了 ${enemies.length} 种可见怪物。可向下滚动查看完整数值。</p>
+        <div class="mota-enemy-guide__list" role="region" aria-label="怪物数值列表" tabindex="0">
           ${
             enemies.length
               ? enemies
@@ -75,7 +75,7 @@ export class EnemyGuide {
                             class="mota-enemy-guide__portrait"
                             role="img"
                             aria-label="${escapeHtml(enemy.name)}"
-                            style='${getEnemyPortraitStyle(enemy.id, 88)}'
+                            style='${getEnemyPortraitStyle(enemy.id, 56)}'
                           ></div>
                         </div>
                         <div class="mota-enemy-guide__enemy-title">
@@ -86,7 +86,7 @@ export class EnemyGuide {
                           <div><dt>生命</dt><dd>${enemy.hp}</dd></div>
                           <div><dt>攻击</dt><dd>${enemy.atk}</dd></div>
                           <div><dt>防御</dt><dd>${enemy.def}</dd></div>
-                          <div><dt>奖励</dt><dd>💰${enemy.money} · EXP ${enemy.exp}</dd></div>
+                          <div class="mota-enemy-guide__reward"><dt>奖励</dt><dd>💰${enemy.money} · EXP ${enemy.exp}</dd></div>
                         </dl>
                       </article>
                     `
@@ -103,7 +103,15 @@ export class EnemyGuide {
     this.container.addEventListener('click', (event) => {
       if (event.target === this.container) this.hide()
     })
+    this.container.addEventListener('keydown', (event) => event.stopPropagation())
+    this.container.addEventListener('cancel', (event) => {
+      event.preventDefault()
+      this.hide()
+    })
     this.host.appendChild(this.container)
+    if (typeof this.container.showModal === 'function') this.container.showModal()
+    else this.container.setAttribute('open', '')
+    this.container.querySelector<HTMLButtonElement>('.mota-enemy-guide__close')?.focus()
   }
 
   isVisible(): boolean {
@@ -111,7 +119,9 @@ export class EnemyGuide {
   }
 
   hide() {
-    this.container?.remove()
+    const dialog = this.container
     this.container = null
+    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+    dialog?.remove()
   }
 }

@@ -995,3 +995,66 @@ test('map hero changes art when facing all four directions', async ({ page }, te
     if (!touch) await page.waitForTimeout(185)
   }
 })
+
+test('the heart mirror scrolls to the last enemy stats without clipping the panel', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile-pixel-7'
+  await startGame(page)
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const save = JSON.parse(localStorage.getItem(key)!)
+    save.floorId = save.data.floorId = 'MT10'
+    save.data.position = { x: 6, y: 6 }
+    save.data.hero.items = ['book']
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  if (mobile) await page.setViewportSize({ width: 320, height: 568 })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await expect.poll(async () => (await state(page))?.floorId).toBe('MT10')
+  if (mobile) {
+    await page.getByRole('button', { name: '查看怪物手册' }).tap()
+  } else {
+    const board = (await page.locator('.game-container').boundingBox())!
+    const hud = (await page.locator('.mota-hud').boundingBox())!
+    expect(board.width).toBeGreaterThan(480)
+    expect(hud.x).toBeGreaterThanOrEqual(board.x + board.width)
+    await page.locator('[data-item-select="book"]').click()
+    await page.locator('.mota-bag__use').click()
+  }
+  const guide = page.getByRole('dialog', { name: '心镜怪物档案' })
+  const list = guide.getByRole('region', { name: '怪物数值列表' })
+  const last = list.locator('article').last()
+  const stats = last.locator('dl')
+  await expect(list).toBeVisible()
+  await expect(stats).not.toBeInViewport({ ratio: 1 })
+
+  if (mobile) {
+    const cdp = await page.context().newCDPSession(page)
+    const rect = (await list.boundingBox())!
+    const x = Math.round(rect.x + rect.width / 2)
+    const from = Math.round(rect.y + rect.height - 18)
+    const to = Math.round(rect.y + 15)
+    for (let swipe = 0; swipe < 7; swipe++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
+      for (let step = 1; step <= 8; step++) {
+        const y = Math.round(from + (to - from) * step / 8)
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await cdp.detach()
+  } else {
+    await list.hover()
+    await page.mouse.wheel(0, 5000)
+  }
+  await expect(stats).toBeInViewport({ ratio: 1 })
+  await expect(stats).toContainText('生命')
+  await expect(stats).toContainText('攻击')
+  await expect(stats).toContainText('防御')
+  await expect(stats.locator('dd').first()).toHaveCSS('font-size', '18px')
+  await expect(stats.locator('.mota-enemy-guide__reward dd')).toHaveCSS('font-size', '14px')
+  if (mobile) await guide.getByRole('button', { name: '关闭怪物档案' }).tap()
+  else await page.keyboard.press('Escape')
+  await expect(guide).toBeHidden()
+})
