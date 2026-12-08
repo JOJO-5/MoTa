@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { hasPickaxe, pickaxeHints } from './pickaxe-hints.js'
 import type { Floor, Event, Enemy } from '@modern-mota/data'
 import { TileMapLayer } from './tilemap.js'
 import { CameraSystem } from './camera.js'
@@ -47,6 +48,7 @@ export class GameScene extends Phaser.Scene {
   private pathGuide: Phaser.GameObjects.Container | null = null
   private pathGuideTween: Phaser.Tweens.Tween | null = null
   private enemyGuide: EnemyGuide | null = null
+  private pickaxeGuide: Phaser.GameObjects.Graphics | null = null
 
   constructor() {
     super('GameScene')
@@ -103,6 +105,17 @@ export class GameScene extends Phaser.Scene {
       gameStore.subscribe((next, prev) => {
         if (next.state.tileOverrides !== prev.state.tileOverrides && this.tileMap) {
           this.rerenderTiles()
+        }
+        if (
+          next.state.floorId === prev.state.floorId &&
+          (next.state.position !== prev.state.position ||
+            next.state.direction !== prev.state.direction ||
+            next.state.tileOverrides !== prev.state.tileOverrides ||
+            next.state.collectedTiles !== prev.state.collectedTiles ||
+            next.state.flags.pzf !== prev.state.flags.pzf ||
+            hasPickaxe(next.state) !== hasPickaxe(prev.state))
+        ) {
+          this.refreshPickaxeGuide()
         }
       })
     )
@@ -629,6 +642,34 @@ export class GameScene extends Phaser.Scene {
     this.heroSprite?.container.setDepth(10)
   }
 
+  private refreshPickaxeGuide() {
+    this.pickaxeGuide?.clear()
+    const floor = this.currentFloor
+    const { state } = gameStore.getState()
+    if (!floor || floor.floorId !== state.floorId || !hasPickaxe(state)) return
+    const maps =
+      (globalThis as { __towerData?: { maps?: Record<string, { cls: string; id: string; canBreak?: boolean }> } })
+        .__towerData?.maps ?? {}
+    const hints = pickaxeHints(
+      { state, maps, map: getRuntimeMap(floor.floorId, floor.map, state, maps, floor.events) },
+      getTileOpacities(floor.floorId, state)
+    )
+    if (!hints.length) return
+    this.pickaxeGuide ??= this.add.graphics().setDepth(6)
+    for (const { x, y, facing } of hints) {
+      const px = x * TILE_SIZE
+      const py = y * TILE_SIZE
+      // An irregular fracture, not a full-tile glow. Dark edges keep it readable on light walls.
+      for (const [width, color, alpha] of [[4, 0x241612, 0.95], [2, 0xffe3a3, facing ? 1 : 0.72]]) {
+        this.pickaxeGuide.lineStyle(width, color, alpha)
+        this.pickaxeGuide.lineBetween(px + 11, py + 7, px + 15, py + 13)
+        this.pickaxeGuide.lineBetween(px + 15, py + 13, px + 12, py + 18)
+        this.pickaxeGuide.lineBetween(px + 12, py + 18, px + 18, py + 24)
+        this.pickaxeGuide.lineBetween(px + 15, py + 13, px + 21, py + 11)
+      }
+    }
+  }
+
   /** Evaluate legacy autoEvent entries after a stable gameplay state change. */
   private runAutoEvents() {
     if (!this.currentFloor) return
@@ -703,6 +744,8 @@ export class GameScene extends Phaser.Scene {
     this.routePrompt = null
     this.enemyGuide?.hide()
     this.enemyGuide = null
+    this.pickaxeGuide?.destroy()
+    this.pickaxeGuide = null
     this.gameLoop?.stop()
     this.gameLoop = null
     if (typeof window !== 'undefined') {
@@ -1048,6 +1091,7 @@ export class GameScene extends Phaser.Scene {
       getTileOpacities(floor.floorId, state),
       getStairPoints(this.getActiveFloorLinks(floor))
     )
+    this.refreshPickaxeGuide()
     console.log('[GameScene] TileMapLayer done, rows:', floor.map.length)
 
     const { state: latestState } = gameStore.getState()
