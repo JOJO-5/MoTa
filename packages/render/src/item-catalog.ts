@@ -1,7 +1,13 @@
-import { isSupportedUsableItem, normalizeEquipment, type HeroSnapshot } from '@modern-mota/core'
+import {
+  canSelectEquipment,
+  equipmentSlot,
+  isSupportedUsableItem,
+  normalizeEquipment,
+  type EquipmentDefinition,
+  type HeroSnapshot,
+} from '@modern-mota/core'
 
-export interface ItemDefinition {
-  cls?: string
+export interface ItemDefinition extends EquipmentDefinition {
   name?: string
   text?: string
   useItemEffect?: string
@@ -74,7 +80,9 @@ export function buildInventoryView(
   const inventory = inventoryIds.map((id): InventoryItemView => {
     const definition = items[id]
     const text = safeItemText(definition, '未知道具')
-    const usable = isSupportedUsableItem(id)
+    const current = equipped[equipmentSlot(definition?.equip?.type)]
+    const usable = isSupportedUsableItem(id) ||
+      (canSelectEquipment(definition) && current !== id && (!current || canSelectEquipment(items[current])))
     const availability: InventoryItemView['availability'] = usable
       ? 'usable'
       : definition?.useItemEffect?.trim()

@@ -1,4 +1,10 @@
-import { normalizeEquipment } from './equipment.js'
+import {
+  canSelectEquipment,
+  equipmentPatch,
+  equipmentSlot,
+  normalizeEquipment,
+  type EquipmentDefinition,
+} from './equipment.js'
 import type { Direction, GameState, HeroSnapshot, Position, RuntimeTileValue } from '../types.js'
 
 interface ItemMapEntry {
@@ -11,9 +17,8 @@ interface ItemEnemyEntry {
   notBomb?: boolean
 }
 
-interface ItemDefinition {
+interface ItemDefinition extends EquipmentDefinition {
   name?: string
-  equip?: { value?: { atk?: number; def?: number } }
 }
 
 export interface ItemUseContext {
@@ -195,6 +200,25 @@ export function getFlyDestinations({
 }
 
 export function resolveItemUse(itemId: string, context: ItemUseContext): ItemUseResult {
+  const item = context.items?.[itemId]
+  if (item?.cls === 'equips') {
+    const { hero, values } = context.state
+    if (!hero.items.includes(itemId) && !(Number(values[`item:${itemId}`]) > 0)) {
+      return { ok: false, consume: false, message: '行囊中没有这个装备' }
+    }
+    const current = normalizeEquipment(hero.equipment)[equipmentSlot(item.equip?.type)]
+    if (current === itemId) return { ok: false, consume: false, message: '已经装备' }
+    if (!canSelectEquipment(item) || (current && !canSelectEquipment(context.items?.[current]))) {
+      return { ok: false, consume: false, message: '当前无法更换此装备' }
+    }
+    return {
+      ok: true,
+      consume: false,
+      message: `已装备${itemName(context, itemId)}`,
+      effect: { type: 'hero-patch', hero: equipmentPatch(hero, itemId, item, (id) => context.items?.[id]) },
+    }
+  }
+
   const heroPatch = heroPatchForItem(itemId, context.state)
   if (heroPatch) {
     return {

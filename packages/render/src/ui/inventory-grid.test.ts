@@ -55,4 +55,25 @@ describe('inventory grid', () => {
     grid.destroy()
     host.remove()
   })
+
+  it('requires an explicit equip action after inspecting an owned item', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const used: string[] = []
+    const grid = new InventoryGrid(host, (id) => used.push(id))
+    grid.updateItems([item('I357', '攻击魔杖', 'equipment', true)], [])
+    host.querySelector<HTMLButtonElement>('[data-bag-filter="equipment"]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-item-select="I357"]')!.click()
+    expect(used).toEqual([])
+    const equip = host.querySelector<HTMLButtonElement>('[data-bag-use]')!
+    expect(equip.textContent).toBe('装备')
+    equip.click()
+    expect(used).toEqual(['I357'])
+    grid.updateItems([item('I357', '攻击魔杖', 'equipment', false)], [
+      { id: 'I357', name: '攻击魔杖', description: '', slot: '神器' },
+    ])
+    expect(host.querySelector('[data-bag-use]')).toBeNull()
+    grid.destroy()
+    host.remove()
+  })
 })
