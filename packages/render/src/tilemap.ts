@@ -1,16 +1,13 @@
 import Phaser from 'phaser'
 import { TILE_SIZE } from './constants.js'
-import { drawModernTile, resolveModernTileKind } from './modern-theme.js'
+import { drawModernTile, resolveModernTileKind, type ModernMapsData } from './modern-theme.js'
 import { getTileSprite } from './icons.js'
 import { getModernEnemyFrame } from './modern-assets.js'
 import { FOCUS_COLORS, floorPalette, getFocusTiles, type FocusTile } from './floor-visual.js'
 
-/** Maps data from maps.json: tileId → { cls, id } */
-type MapsData = Record<string, { cls: string; id: string; canPass?: boolean }>
-
-function getMapsData(): MapsData {
+function getMapsData(): ModernMapsData {
   const td = (globalThis as Record<string, unknown>)['__towerData'] as {
-    maps: MapsData
+    maps: ModernMapsData
   } | null
   return td?.maps ?? {}
 }
@@ -18,7 +15,7 @@ function getMapsData(): MapsData {
 export class TileMapLayer {
   private scene: Phaser.Scene
   private sprites: Phaser.GameObjects.GameObject[] = []
-  private mapsData: MapsData
+  private mapsData: ModernMapsData
   private previousFocus: FocusTile[] | null = null
   private unlockAt = 0
 
