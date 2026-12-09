@@ -3184,3 +3184,14 @@ button.mota-hud__item:active {
     max-height: 100%;
   }
 }
+
+/* Constrain the inner flex column to the board, not the auto-height HUD. */
+@media (min-width: 761px) and (min-height: 540px) and (pointer: fine) {
+  .game-container .mota-hud--pilot .mota-hud__body {
+    max-height: calc(var(--desktop-board) - 4px);
+  }
+
+  .mota-hud--pilot .mota-hud__scroll:not(.mota-hud__scroll--bag) {
+    scrollbar-color: #a58a54 #15202c;
+  }
+}

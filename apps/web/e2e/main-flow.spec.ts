@@ -1152,3 +1152,39 @@ test('three save slots preserve a legacy clear and only overwrite the confirmed 
   await read.getByRole('button', { name: '存档 1', exact: true }).click()
   await expect.poll(async () => (await state(page))?.hp).toBe(20800)
 })
+
+test('desktop character panel scrolls to all equipment at a short viewport', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await page.setViewportSize({ width: 1094, height: 701 })
+  await startGame(page)
+  await saveFirstSlot(page)
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const save = JSON.parse(localStorage.getItem(key)!)
+    save.data.hero.equipment = {
+      weapon: 'I496',
+      shield: 'I497',
+      artifact: 'I357',
+      aura: 'I362',
+      armor: 'I361',
+    }
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).click()
+  await page.getByRole('button', { name: '角色', exact: true }).click()
+  const pane = page.locator('.mota-hud__scroll')
+  const cards = page.locator('.mota-hud__equipment-card')
+  await expect(cards).toHaveCount(5)
+  const toolbar = page.locator('.mota-hud__toolbar')
+  const toolbarTop = (await toolbar.boundingBox())?.y
+  await pane.locator('.mota-hud__vitality').hover()
+  await page.mouse.wheel(0, 1200)
+  await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect(cards.last()).toBeInViewport({ ratio: 1 })
+  expect((await toolbar.boundingBox())?.y).toBe(toolbarTop)
+  await page.getByRole('button', { name: '道具', exact: true }).click()
+  await expect(page.locator('.mota-bag__keys')).toBeVisible()
+})
