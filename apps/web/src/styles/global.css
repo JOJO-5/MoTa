@@ -1821,6 +1821,25 @@ button.mota-hud__item:active {
   }
 }
 
+/* Keep the inventory toggle in the toolbar, out of the floor label. */
+@media (max-width: 430px) and (orientation: portrait) {
+  .game-screen .mota-hud--pilot {
+    top: calc(env(safe-area-inset-top) + 2px);
+    right: max(8px, env(safe-area-inset-right));
+    width: 44px;
+  }
+
+  .game-screen .mota-hud--pilot .mota-hud__toggle {
+    width: 44px;
+    height: 44px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+
+  .game-hud-top {
+    right: calc(max(8px, env(safe-area-inset-right)) + 50px);
+  }
+}
+
 /* Keep the board, movement and confirm in view together on touch phones.
    The controls span the screen for positioning, but only buttons take taps. */
 @media (orientation: landscape) and (pointer: coarse) and (min-width: 500px) {
