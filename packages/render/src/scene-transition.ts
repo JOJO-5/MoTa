@@ -28,10 +28,10 @@ import { GameLoop } from './game-loop.js'
 import { getActiveFloorLinks, getStairPoints, resolveStairLanding } from './floor-transition.js'
 import { formatKeyRequirement } from './ui/keys.js'
 import { TILE_SIZE } from './constants.js'
-import { getRouteDoorKey, planSafeRoute, routeStepStillMatches, summarizeRouteDangers,
+import { getRouteDoorKey, planSafeRoute, routeStepStillMatches, summarizeRouteDangers, summarizeRouteHp, findMissingRouteKey,
   type RouteContext, type RouteMapEntry, type RouteStep } from './safe-route.js'
 import { RoutePrompt } from './ui/route-prompt.js'
-import { EnemyGuide, type EnemyGuideEntry } from './enemy-guide.js'
+import { EnemyGuide, getEnemyGuideHints, type EnemyGuideEntry } from './enemy-guide.js'
 import { adjacentTargets, describeThreat, floorPalette } from './floor-visual.js'
 
 export class GameScene extends Phaser.Scene {
@@ -211,11 +211,13 @@ export class GameScene extends Phaser.Scene {
     const data = (globalThis as Record<string, unknown>).__towerData as {
       maps?: Record<string, RouteMapEntry>
       enemys?: RouteContext['enemies']
+      items?: RouteContext['items']
     } | null
     const maps = data?.maps ?? {}
     return {
       state,
       maps,
+      items: data?.items,
       enemies: Object.keys(state.enemys).length ? state.enemys : (data?.enemys ?? {}),
       floor: {
         ...floor,
@@ -223,6 +225,12 @@ export class GameScene extends Phaser.Scene {
         map: getRuntimeMap(floor.floorId, floor.map, state, maps, floor.events),
       },
     }
+  }
+
+  private staffGateProgress(x: number, y: number, floorId: string, id: string, state: RouteContext['state']) {
+    if (floorId !== 'MT3' || x !== 7 || y !== 12 || id !== 'specialDoor') return null
+    const count = Math.min(4, Math.max(0, Math.floor(Number(state.flags['2F机关']) || 0)))
+    return `主塔 2 层机关已激活 ${count}/4`
   }
 
   navigateToTile(x: number, y: number) {
@@ -236,6 +244,13 @@ export class GameScene extends Phaser.Scene {
     this.cancelPath()
     const targetEntry = maps[String(floor.map[y]?.[x])]
     if (targetEntry?.trigger === 'openDoor' && !floor.changeFloor?.[`${x},${y}`]) {
+      const progress = this.staffGateProgress(x, y, floor.floorId, targetEntry.id, state)
+      if (progress && !(state.hero.keys.specialKey > 0)) {
+        const host = this.game.canvas?.parentElement ?? document.body
+        this.routePrompt ??= new RoutePrompt(host)
+        this.routePrompt.showClue(progress)
+        return false
+      }
       const required = getRouteDoorKey(targetEntry, state)
       if (required && (state.hero.keys[required[0]] ?? 0) < required[1]) {
         dispatch({ type: 'SET_UI', ui: { floorMsg: formatKeyRequirement(...required) } })
@@ -244,7 +259,8 @@ export class GameScene extends Phaser.Scene {
     }
     const steps = planSafeRoute(state.position, { x, y }, context)
     if (!steps) {
-      dispatch({ type: 'SET_UI', ui: { floorMsg: '这里无法到达' } })
+      const key = findMissingRouteKey(state.position, { x, y }, context)
+      dispatch({ type: 'SET_UI', ui: { floorMsg: key ? `${formatKeyRequirement(...key)}（目的地在门后）` : '这里无法到达' } })
       return false
     }
     if (!steps.length) return true
@@ -260,6 +276,8 @@ export class GameScene extends Phaser.Scene {
     const explicitlyAttacking = targetEntry?.cls === 'enemys' || targetEntry?.cls === 'enemy48'
     const risks = summarizeRouteDangers(steps, explicitlyAttacking)
     if (risks.length) {
+      const hpRisk = summarizeRouteHp(steps)
+      if (hpRisk) risks.unshift(hpRisk)
       const host = this.game.canvas?.parentElement ?? document.body
       this.routePrompt ??= new RoutePrompt(host)
       this.routePrompt.open(risks, (confirmed) => confirmed ? start() : this.cancelPath())
@@ -449,9 +467,12 @@ export class GameScene extends Phaser.Scene {
     const doorInfo = entry?.doorInfo as { keys?: Record<string, number> } | undefined
     if (!entry || entry.trigger !== 'openDoor' || !doorInfo) return
 
+    const progress = this.staffGateProgress(next.x, next.y, this.currentFloor.floorId, entry.id, state)
     const required = getRouteDoorKey(entry, state)
     if (required && (state.hero.keys[required[0]] ?? 0) < required[1]) {
-      dispatch({ type: 'SET_UI', ui: { floorMsg: formatKeyRequirement(required[0], required[1]) } })
+      dispatch({ type: 'SET_UI', ui: { floorMsg: progress
+        ? `${progress}。后面的楼层有回到 2 层的入口。`
+        : formatKeyRequirement(required[0], required[1]) } })
       return
     }
     if (required) {
@@ -1042,6 +1063,7 @@ export class GameScene extends Phaser.Scene {
           exp: enemy.exp,
           damage: preview.damage,
           outcome: preview.outcome,
+          hints: getEnemyGuideHints(enemy, gameStore.getState().state.hero, preview),
         })
       }
     }

@@ -4,12 +4,18 @@ async function startGame(page: Page) {
   await page.goto('/')
   await page.locator('.menu-button--primary').click()
   await expect(page.locator('canvas').first()).toBeVisible({ timeout: 30_000 })
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __gameScene?: unknown }).__gameScene)
-  )
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __towerData?: unknown }).__towerData)
-  )
+  await waitForGame(page)
+}
+
+async function waitForGame(page: Page) {
+  await page.waitForFunction(() => {
+    const win = window as unknown as {
+      __gameScene?: { currentFloor?: unknown }
+      __gameStore?: unknown
+      __towerData?: unknown
+    }
+    return Boolean(win.__gameScene?.currentFloor && win.__gameStore && win.__towerData)
+  })
 }
 
 async function saveFirstSlot(page: Page) {
@@ -60,7 +66,13 @@ test('hidden run assistance grants only selected resources and requires a manual
   const title = saveDialog.getByRole('heading', { name: '选择存档位' })
   const assist = page.getByRole('dialog', { name: '隐藏补给' })
   await expect(assist).toBeHidden()
-  const activate = () => (testInfo.project.name.includes('mobile') ? title.tap() : title.click())
+  await expect(title).toBeVisible()
+  const bounds = await title.boundingBox()
+  expect(bounds).not.toBeNull()
+  const x = Math.round(bounds!.x + bounds!.width / 2)
+  const y = Math.round(bounds!.y + bounds!.height / 2)
+  const activate = () =>
+    testInfo.project.name.includes('mobile') ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)
   for (let n = 0; n < 6; n++) await activate()
   await expect(assist).toBeHidden()
   await activate()
@@ -87,6 +99,6 @@ test('hidden run assistance grants only selected resources and requires a manual
 
   await page.reload()
   await page.getByRole('button', { name: /继续游戏/ }).click()
-  await expect(page.locator('canvas').first()).toBeVisible()
+  await waitForGame(page)
   await expect.poll(current).toEqual(after)
 })

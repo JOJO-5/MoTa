@@ -10,6 +10,10 @@ export class RoutePrompt {
       <h2 id="mota-route-heading">这条路线有风险</h2>
       <p>红框标出了需要留意的格子。</p>
       <ul></ul>
+      <details data-route-clue hidden>
+        <summary>查看具体楼层（含提示）</summary>
+        <p>从主塔 4、7、13 层各有一处入口。最后一处要从 14 层底部绕到 15、16 层底部，再返回 2 层。</p>
+      </details>
       <div><button type="button" data-cancel autofocus>取消</button>
       <button type="button" data-continue>继续前往</button></div>
     `
@@ -30,6 +34,7 @@ export class RoutePrompt {
 
   open(risks: string[], decision: (confirmed: boolean) => void) {
     this.close()
+    this.setClueMode(false)
     this.decision = decision
     this.list.replaceChildren(
       ...risks.map((risk) => {
@@ -39,6 +44,28 @@ export class RoutePrompt {
       })
     )
     this.dialog.showModal()
+  }
+
+  showClue(progress: string) {
+    this.close()
+    this.setClueMode(true)
+    this.list.replaceChildren()
+    const line = document.createElement('li')
+    line.textContent = progress
+    this.list.append(line)
+    this.dialog.showModal()
+  }
+
+  private setClueMode(clue: boolean) {
+    this.dialog.querySelector('h2')!.textContent = clue ? '主塔 3 层机关门' : '这条路线有风险'
+    this.dialog.querySelector('p')!.textContent = clue
+      ? '后面的楼层有回到主塔 2 层的入口，踩齐四个机关后再回来。'
+      : '红框标出了需要留意的格子。'
+    const details = this.dialog.querySelector<HTMLDetailsElement>('[data-route-clue]')!
+    details.hidden = !clue
+    details.open = false
+    this.dialog.querySelector<HTMLButtonElement>('[data-continue]')!.hidden = clue
+    this.dialog.querySelector('[data-cancel]')!.textContent = clue ? '关闭' : '取消'
   }
 
   close() {

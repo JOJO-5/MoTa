@@ -1465,6 +1465,7 @@ button.mota-hud__item:active {
 }
 
 .mota-enemy-guide__enemy {
+  min-width: 0;
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
   align-items: start;
@@ -1516,11 +1517,32 @@ button.mota-hud__item:active {
 
 .mota-enemy-guide__enemy.is-danger .mota-enemy-guide__enemy-title span { color: #ffada7; }
 
+.mota-enemy-guide__enemy-title small {
+  flex-basis: 100%;
+  color: #d9c6a5;
+  overflow-wrap: anywhere;
+}
+
 .mota-enemy-guide__enemy dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr));
   gap: 3px 7px;
   margin: 0;
+}
+
+/* On narrow phones, give the three large numbers the card's full width. */
+@media (max-width: 360px) {
+  .mota-enemy-guide__list {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 8px;
+  }
+
+  .mota-enemy-guide__portrait-frame { grid-row: auto; }
+
+  .mota-enemy-guide__enemy dl {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .mota-enemy-guide__reward { grid-column: 1 / -1; }

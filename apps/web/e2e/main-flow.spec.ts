@@ -1058,19 +1058,34 @@ test('the heart mirror scrolls to the last enemy stats without clipping the pane
 
   if (mobile) {
     const cdp = await page.context().newCDPSession(page)
-    const rect = (await list.boundingBox())!
-    const x = Math.round(rect.x + rect.width / 2)
-    const from = Math.round(rect.y + rect.height - 18)
-    const to = Math.round(rect.y + 15)
-    for (let swipe = 0; swipe < 7; swipe++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
-      for (let step = 1; step <= 8; step++) {
-        const y = Math.round(from + (to - from) * step / 8)
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+    try {
+      const rect = (await list.boundingBox())!
+      const scrollTop = () => list.evaluate((node) => node.scrollTop)
+      const before = await scrollTop()
+      const x = Math.round(rect.x + rect.width / 2)
+      const bottom = Math.round(rect.y + rect.height - 16)
+      const top = Math.round(rect.y + 12)
+      const swipe = async () => {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: bottom }] })
+        for (let step = 1; step <= 8; step++) {
+          const y = Math.round(bottom + (top - bottom) * step / 8)
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        // Let Chromium commit the native pan before starting the next finger gesture.
+        await page.waitForTimeout(90)
       }
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await swipe()
+      await expect.poll(scrollTop).toBeGreaterThan(before)
+      const maxSwipes = await list.evaluate((node) => Math.ceil(node.scrollHeight / (node.clientHeight * 0.5)) + 2)
+      for (let attempt = 0; attempt < maxSwipes; attempt++) {
+        const atBottom = await list.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop <= 2)
+        if (atBottom) break
+        await swipe()
+      }
+    } finally {
+      await cdp.detach()
     }
-    await cdp.detach()
   } else {
     await list.hover()
     await page.mouse.wheel(0, 5000)
