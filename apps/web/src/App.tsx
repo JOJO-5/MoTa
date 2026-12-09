@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { GameCanvas } from './components/GameCanvas'
 import { MainMenu, type Difficulty } from './components/MainMenu'
+import { SaveSlotsDialog } from './components/SaveSlotsDialog'
 import { Settings } from './components/Settings'
 import { DevTools } from './components/DevTools'
 import { Demo } from './components/Demo'
@@ -15,6 +16,7 @@ export function App() {
   const [towerReady, setTowerReady] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadSlotId, setLoadSlotId] = useState<number | null>(null)
+  const [loadPickerOpen, setLoadPickerOpen] = useState(false)
   const viteEnv = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env
   const showDevTools =
     Boolean(viteEnv?.DEV) && new URLSearchParams(window.location.search).has('dev')
@@ -27,7 +29,8 @@ export function App() {
         if (cancelled) return
         if (loadSlotId !== null) {
           const save = loadGame(loadSlotId)
-          if (save) dispatch({ type: 'LOAD_STATE', state: save.data })
+          if (!save) throw new Error('存档已不可用，请返回主菜单重新选择。')
+          dispatch({ type: 'LOAD_STATE', state: save.data })
         }
         setTowerReady(true)
       })
@@ -89,9 +92,24 @@ export function App() {
         <MainMenu
           onStart={startNewGame}
           onContinue={continueGame}
+          onLoad={() => setLoadPickerOpen(true)}
           onSettings={() => setScreen('settings')}
           hasSave={Boolean(latestSave)}
           savedEnding={typeof savedEnding === 'string' ? savedEnding : undefined}
+        />
+      )}
+      {screen === 'menu' && loadPickerOpen && (
+        <SaveSlotsDialog
+          mode="load"
+          slots={saves}
+          onClose={() => setLoadPickerOpen(false)}
+          onSelect={(id) => {
+            if (!loadGame(id)) return false
+            setLoadSlotId(id)
+            setLoadPickerOpen(false)
+            setScreen('game')
+            return true
+          }}
         />
       )}
       {screen === 'settings' && <Settings onClose={() => setScreen('menu')} />}

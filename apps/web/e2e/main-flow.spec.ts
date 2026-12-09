@@ -15,6 +15,12 @@ async function startGame(page: Page) {
   )
 }
 
+async function saveFirstSlot(page: Page) {
+  await page.getByRole('button', { name: '保存游戏' }).click()
+  await page.getByRole('dialog', { name: '选择存档位' })
+    .getByRole('button', { name: '存档 1', exact: true }).click()
+}
+
 async function state(page: Page) {
   return page.evaluate(() => {
     const store = (
@@ -301,7 +307,7 @@ test('desktop warns before returning with unsaved progress and can save then ret
   await startGame(page)
   const initial = (await state(page))?.position
   expect(initial).toEqual({ x: 6, y: 6 })
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.keyboard.press('ArrowRight')
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
 
@@ -316,6 +322,9 @@ test('desktop warns before returning with unsaved progress and can save then ret
 
   await page.getByRole('button', { name: '返回主菜单' }).click()
   await dialog.getByRole('button', { name: '保存并返回' }).click()
+  const slots = page.getByRole('dialog', { name: '选择存档位' })
+  await slots.getByRole('button', { name: '存档 1', exact: true }).click()
+  await slots.getByRole('button', { name: '确认覆盖存档 1' }).click()
   await page.getByRole('button', { name: /继续游戏/ }).click()
   await expect(page.locator('canvas').first()).toBeVisible()
   await expect.poll(async () => (await state(page))?.position).toEqual({ x: 7, y: 6 })
@@ -341,7 +350,7 @@ test('a player with zero gold can clearly leave the fifth-floor vending machine'
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium')
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   // Set an isolated save fixture; open and exit the shop through real controls.
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
@@ -370,7 +379,7 @@ test('fifth-floor shop supports two consecutive purchases and exits without a th
   const input = (key: string, label: string) =>
     touch ? page.getByRole('button', { name: label }).tap() : page.keyboard.press(key)
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
     const save = JSON.parse(localStorage.getItem(key)!)
@@ -451,7 +460,7 @@ test('MT11 blocks the star tile next to the south entrance without blocking the 
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium')
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
     const raw = localStorage.getItem(key)
@@ -477,7 +486,7 @@ test('MT12 living red priest deals repulse damage but its defeated tile does not
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium')
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
     const raw = localStorage.getItem(key)
@@ -525,7 +534,7 @@ test('teleport panel filters choices, cancels and preserves wand travel rules', 
   page,
 }) => {
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
     const raw = localStorage.getItem(key)
@@ -611,7 +620,7 @@ async function lateFloorFixture(
   inventoryFixture = false
 ) {
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(
     ({ floor, x, y, sealFixture, inventoryFixture }) => {
       const key = 'modern-mota-save-0'
@@ -823,7 +832,7 @@ test('tap route detours around lava, asks for risky steps, and stops if the rout
   page,
 }) => {
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
     const save = JSON.parse(localStorage.getItem(key)!)
@@ -945,7 +954,7 @@ test('phone quickbar exposes held tools without opening the full backpack', asyn
   await expect(book).toBeHidden()
   await expect(fly).toBeHidden()
 
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
     const save = JSON.parse(localStorage.getItem(key)!)
@@ -1017,7 +1026,7 @@ test('map hero changes art when facing all four directions', async ({ page }, te
 test('the heart mirror scrolls to the last enemy stats without clipping the panel', async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === 'mobile-pixel-7'
   await startGame(page)
-  await page.getByRole('button', { name: '保存游戏' }).click()
+  await saveFirstSlot(page)
   await page.evaluate(() => {
     const key = 'modern-mota-save-0'
     const save = JSON.parse(localStorage.getItem(key)!)
@@ -1085,4 +1094,61 @@ test('the map HUD shows actual current HP without an artificial maximum', async 
   await lateFloorFixture(page, 'Dark2', 7, 2)
   await expect(hp).toHaveText('生命 100,000')
   await expect(page.locator('.mota-hp-fill')).toHaveCount(0)
+})
+
+test('three save slots preserve a legacy clear and only overwrite the confirmed slot', async ({ page }) => {
+  await startGame(page)
+  await saveFirstSlot(page)
+  const keys = ['modern-mota-save-0', 'modern-mota-save-1', 'modern-mota-save-2']
+  const raw = () => page.evaluate((slots) => slots.map((key) => localStorage.getItem(key)), keys)
+  const legacy = await page.evaluate((key) => {
+    const save = JSON.parse(localStorage.getItem(key)!)
+    save.version = 2
+    save.data.hero.hp = 20800
+    save.data.flags.__motaCompletedEnding = '寒冰杖通关'
+    const value = JSON.stringify(save)
+    localStorage.setItem(key, value)
+    return value
+  }, keys[0])
+
+  await page.reload()
+  await expect(page.getByText('已通关', { exact: true })).toBeVisible()
+  await page.locator('.menu-button--primary').click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+
+  const dialog = page.getByRole('dialog', { name: '选择存档位' })
+  const open = () => page.getByRole('button', { name: '保存游戏' }).click()
+  const choose = (slot: number) => dialog.getByRole('button', { name: `存档 ${slot}`, exact: true }).click()
+  await open()
+  await expect(dialog.locator('.save-slots-list button')).toHaveCount(3)
+  await choose(1)
+  await expect(dialog.getByRole('status')).toContainText('已通关')
+  expect(await raw()).toEqual([legacy, null, null])
+  await dialog.getByRole('button', { name: '取消覆盖' }).click()
+  await choose(2)
+  expect((await raw())[0]).toEqual(legacy)
+  expect((await raw())[1]).not.toBeNull()
+
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state(page))?.position.x).toBe(7)
+  await open()
+  await choose(3)
+  const full = await raw()
+  expect(full.every(Boolean)).toBe(true)
+
+  await open()
+  await choose(2)
+  expect(await raw()).toEqual(full)
+  await dialog.getByRole('button', { name: '确认覆盖存档 2' }).click()
+  const overwritten = await raw()
+  expect(overwritten[0]).toEqual(legacy)
+  expect(overwritten[2]).toEqual(full[2])
+  expect(JSON.parse(overwritten[1]!).data.position.x).toBe(7)
+  expect(overwritten[1]).not.toEqual(full[1])
+
+  await page.reload()
+  await page.getByRole('button', { name: /读取存档/ }).click()
+  const read = page.getByRole('dialog', { name: '读取存档' })
+  await read.getByRole('button', { name: '存档 1', exact: true }).click()
+  await expect.poll(async () => (await state(page))?.hp).toBe(20800)
 })
