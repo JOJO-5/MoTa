@@ -1,4 +1,16 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function waitForFloor(page: Page, floorId?: string) {
+  await page.waitForFunction((target) => {
+    const win = window as unknown as {
+      __towerData?: unknown
+      __gameStore?: unknown
+      __gameScene?: { currentFloor?: { floorId: string } }
+    }
+    const loadedFloor = win.__gameScene?.currentFloor?.floorId
+    return Boolean(win.__towerData && win.__gameStore && loadedFloor && (!target || loadedFloor === target))
+  }, floorId)
+}
 
 test('beginner route explains the MT3 gate without spoiling the path until expanded', async ({
   page,
@@ -7,9 +19,7 @@ test('beginner route explains the MT3 gate without spoiling the path until expan
   await page.getByRole('combobox', { name: '难度' }).selectOption('1')
   await page.locator('.menu-button--primary').click()
   await expect(page.locator('canvas').first()).toBeVisible()
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __towerData?: unknown }).__towerData)
-  )
+  await waitForFloor(page)
   await page.getByRole('button', { name: '保存游戏' }).click()
   await page.getByRole('button', { name: '存档 1', exact: true }).click()
 
@@ -25,9 +35,7 @@ test('beginner route explains the MT3 gate without spoiling the path until expan
     await page.reload()
     await page.getByRole('button', { name: /继续游戏/ }).click()
     await expect(page.locator('canvas').first()).toBeVisible()
-    await page.waitForFunction(() =>
-      Boolean((window as unknown as { __towerData?: unknown }).__towerData)
-    )
+    await waitForFloor(page, 'MT3')
   }
 
   await loadAtGate(3)

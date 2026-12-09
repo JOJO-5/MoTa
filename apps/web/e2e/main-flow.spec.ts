@@ -1058,19 +1058,29 @@ test('the heart mirror scrolls to the last enemy stats without clipping the pane
 
   if (mobile) {
     const cdp = await page.context().newCDPSession(page)
-    const rect = (await list.boundingBox())!
-    const x = Math.round(rect.x + rect.width / 2)
-    const from = Math.round(rect.y + rect.height - 18)
-    const to = Math.round(rect.y + 15)
-    for (let swipe = 0; swipe < 7; swipe++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
-      for (let step = 1; step <= 8; step++) {
-        const y = Math.round(from + (to - from) * step / 8)
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+    try {
+      const rect = (await list.boundingBox())!
+      const scrollTop = () => list.evaluate((node) => node.scrollTop)
+      const before = await scrollTop()
+      const swipe = () => cdp.send('Input.synthesizeScrollGesture', {
+        x: Math.round(rect.x + rect.width / 2),
+        y: Math.round(rect.y + rect.height - 24),
+        yDistance: -Math.round(rect.height * 0.75),
+        speed: 1300,
+        preventFling: true,
+        gestureSourceType: 'touch',
+      })
+      await swipe()
+      await expect.poll(scrollTop).toBeGreaterThan(before)
+      const maxSwipes = await list.evaluate((node) => Math.ceil(node.scrollHeight / (node.clientHeight * 0.5)) + 2)
+      for (let attempt = 0; attempt < maxSwipes; attempt++) {
+        const atBottom = await list.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop <= 2)
+        if (atBottom) break
+        await swipe()
       }
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await cdp.detach()
     }
-    await cdp.detach()
   } else {
     await list.hover()
     await page.mouse.wheel(0, 5000)
