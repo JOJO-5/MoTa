@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { createInitialState } from '@modern-mota/core'
+import { createInitialState, dispatch, interactWithTile, moveHero, State } from '@modern-mota/core'
 import {
+  findMissingRouteKey,
   planSafeRoute,
   routeStepStillMatches,
   summarizeRouteDangers,
+  summarizeRouteHp,
   type RouteContext,
 } from './safe-route.js'
 
@@ -26,6 +28,7 @@ function context(map: number[][]): RouteContext {
       6: { cls: 'animates', id: 'IceNet', script: 'ice' },
     },
     enemies: { slime: { name: '史莱姆' } },
+    items: { redPotion: { itemEffect: 'core.status.hero.hp += 25' } },
   }
 }
 const start = { x: 0, y: 1 }
@@ -119,5 +122,79 @@ describe('safe point-to-point routes', () => {
     const plan = planSafeRoute(start, { x: 3, y: 1 }, ctx)!
     expect(plan).toHaveLength(5)
     expect(summarizeRouteDangers(plan)).toEqual([])
+  })
+})
+
+describe('route damage preview', () => {
+  it('uses the updated HP before each consecutive pincer hit', () => {
+    const ctx = context([
+      [1, 3, 3, 1],
+      [0, 0, 0, 0],
+      [1, 3, 3, 1],
+    ])
+    ctx.enemies.slime = { special: [16] }
+    ctx.state = { ...ctx.state, hero: { ...ctx.state.hero, hp: 200 } }
+    ctx.state.enemys = { slime: ctx.enemies.slime as never }
+    dispatch({ type: 'LOAD_STATE', state: ctx.state })
+    const steps = planSafeRoute(start, { x: 3, y: 1 }, ctx)!
+    expect(summarizeRouteHp(steps)).toContain('150 HP')
+    for (const step of steps) {
+      expect(routeStepStillMatches(step, { ...ctx, state: State })).toBe(true)
+      expect(moveHero(step.direction, ctx.floor, ctx.maps)).toBe(true)
+    }
+    expect(State.hero.hp).toBe(50)
+  })
+
+  it('counts poison after entering its tile, in the same order as walking and lava', () => {
+    const ctx = context([
+      [1, 1, 1, 1],
+      [0, 7, 2, 0],
+      [1, 1, 1, 1],
+    ])
+    ctx.maps[7] = { cls: 'animates', id: 'poisonNet', script: 'poison' }
+    ctx.state = { ...ctx.state, hero: { ...ctx.state.hero, hp: 200 } }
+    dispatch({ type: 'LOAD_STATE', state: ctx.state })
+    const steps = planSafeRoute(start, { x: 3, y: 1 }, ctx)!
+    expect(summarizeRouteHp(steps)).toContain('70 HP')
+    for (const step of steps) {
+      expect(routeStepStillMatches(step, { ...ctx, state: State })).toBe(true)
+      expect(moveHero(step.direction, ctx.floor, ctx.maps)).toBe(true)
+      interactWithTile(ctx.floor.floorId, step.x, step.y, step.tile, ctx.maps, {}, {})
+    }
+    expect(State.hero.hp).toBe(130)
+  })
+
+  it('does not present a full-route total after a pickup that changes HP', () => {
+    const ctx = context([
+      [1, 1, 1, 1],
+      [0, 2, 4, 2],
+      [1, 1, 1, 1],
+    ])
+    const steps = planSafeRoute(start, { x: 3, y: 1 }, ctx)!
+    expect(summarizeRouteHp(steps)).toContain('前 2 格预计损失 50 HP')
+  })
+
+  it('only attributes an unreachable route to one unambiguous missing key', () => {
+    const ctx = context([
+      [1, 1, 1],
+      [0, 5, 0],
+      [1, 1, 1],
+    ])
+    const target = { x: 2, y: 1 }
+    expect(findMissingRouteKey(start, target, ctx)).toEqual(['yellowKey', 1])
+    ctx.state.hero.keys.yellowKey = 1
+    expect(findMissingRouteKey(start, target, ctx)).toBeNull()
+    ctx.state.hero.keys.yellowKey = 0
+    ctx.floor.map[1][1] = 1
+    expect(findMissingRouteKey(start, target, ctx)).toBeNull()
+    ctx.floor.map = [
+      [0, 5, 0],
+      [0, 5, 0],
+      [1, 1, 1],
+    ]
+    expect(findMissingRouteKey(start, target, ctx)).toBeNull()
+    ctx.floor.map[0][1] = 0
+    expect(planSafeRoute(start, target, ctx)).not.toBeNull()
+    expect(findMissingRouteKey(start, target, ctx)).toBeNull()
   })
 })

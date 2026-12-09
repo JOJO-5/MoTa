@@ -1516,6 +1516,12 @@ button.mota-hud__item:active {
 
 .mota-enemy-guide__enemy.is-danger .mota-enemy-guide__enemy-title span { color: #ffada7; }
 
+.mota-enemy-guide__enemy-title small {
+  flex-basis: 100%;
+  color: #d9c6a5;
+  overflow-wrap: anywhere;
+}
+
 .mota-enemy-guide__enemy dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr));

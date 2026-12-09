@@ -1,3 +1,4 @@
+import { hasSpecial, previewBattle, type BattleResult, type HeroSnapshot } from '@modern-mota/core'
 import type { Enemy } from '@modern-mota/data'
 import { getEnemyPortraitStyle } from './modern-assets.js'
 
@@ -11,6 +12,7 @@ export interface EnemyGuideEntry {
   exp: number
   damage: number | null
   outcome: 'victory' | 'defeat' | 'stalemate'
+  hints?: string[]
 }
 
 function escapeHtml(value: string): string {
@@ -23,9 +25,49 @@ function escapeHtml(value: string): string {
 }
 
 function battleForecast(entry: EnemyGuideEntry): string {
+  if (entry.hints?.includes('胜利后仍会触发致死效果')) return '击败后仍会倒下'
   if (entry.outcome === 'victory') return `预计损伤 ${entry.damage ?? 0}`
   if (entry.outcome === 'stalemate') return '当前无法破防'
-  return '当前不可战胜'
+  if (entry.hints?.includes('当前无法破防')) return '当前无法破防'
+  return entry.damage !== null ? `预计损伤 ${entry.damage} · 血量不足` : '当前不可战胜'
+}
+
+/** Reuse combat preview only for cases where increasing attack can't worsen damage. */
+export function getEnemyGuideHints(
+  enemy: Enemy,
+  hero: HeroSnapshot,
+  preview: BattleResult
+): string[] {
+  const hints: string[] = []
+  if (hasSpecial(enemy, 2) || hasSpecial(enemy, 'magical')) hints.push('魔攻无视防御')
+  if ([19, 29].some((n) => hasSpecial(enemy, n))) {
+    hints.push('胜利后仍会触发致死效果')
+    return hints
+  }
+  if (preview.cannotDamage) hints.push('当前无法破防')
+  if (preview.outcome === 'victory' || hero.hp <= 0) return hints
+  if (hasSpecial(enemy, 20) && !hero.items.includes('cross')) {
+    hints.push('需要十字架解除神秘诅咒')
+    return hints
+  }
+  if ([3, 8, 10, 28].some((n) => hasSpecial(enemy, n)) || hasSpecial(enemy, 'shield')) return hints
+  const wins = (atk: number) => previewBattle(enemy, { ...hero, atk }).outcome === 'victory'
+  let low = hero.atk
+  let high = Math.max(hero.atk + 1, enemy.def + 1)
+  let increment = 1
+  while (high - hero.atk <= 100_000 && !wins(high)) {
+    low = high
+    high += increment
+    increment *= 2
+  }
+  if (high - hero.atk > 100_000 || !wins(high)) return hints
+  while (high - low > 1) {
+    const mid = Math.floor((high + low) / 2)
+    if (wins(mid)) high = mid
+    else low = mid
+  }
+  hints.push(`以当前生命和装备，攻击至少需 ${high}`)
+  return hints
 }
 
 export class EnemyGuide {
@@ -81,6 +123,7 @@ export class EnemyGuide {
                         <div class="mota-enemy-guide__enemy-title">
                           <strong>${escapeHtml(enemy.name)}</strong>
                           <span>${battleForecast(enemy)}</span>
+                          ${(enemy.hints ?? []).map((hint) => `<small>${escapeHtml(hint)}</small>`).join('')}
                         </div>
                         <dl>
                           <div><dt>生命</dt><dd>${enemy.hp}</dd></div>
