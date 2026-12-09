@@ -1062,14 +1062,19 @@ test('the heart mirror scrolls to the last enemy stats without clipping the pane
       const rect = (await list.boundingBox())!
       const scrollTop = () => list.evaluate((node) => node.scrollTop)
       const before = await scrollTop()
-      const swipe = () => cdp.send('Input.synthesizeScrollGesture', {
-        x: Math.round(rect.x + rect.width / 2),
-        y: Math.round(rect.y + rect.height - 24),
-        yDistance: -Math.round(rect.height * 0.75),
-        speed: 1300,
-        preventFling: true,
-        gestureSourceType: 'touch',
-      })
+      const x = Math.round(rect.x + rect.width / 2)
+      const bottom = Math.round(rect.y + rect.height - 16)
+      const top = Math.round(rect.y + 12)
+      const swipe = async () => {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: bottom }] })
+        for (let step = 1; step <= 8; step++) {
+          const y = Math.round(bottom + (top - bottom) * step / 8)
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        // Let Chromium commit the native pan before starting the next finger gesture.
+        await page.waitForTimeout(90)
+      }
       await swipe()
       await expect.poll(scrollTop).toBeGreaterThan(before)
       const maxSwipes = await list.evaluate((node) => Math.ceil(node.scrollHeight / (node.clientHeight * 0.5)) + 2)
