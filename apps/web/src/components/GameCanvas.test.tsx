@@ -13,6 +13,8 @@ const { saveGame, canSaveGame } = vi.hoisted(() => ({
 vi.mock('@modern-mota/render', () => ({
   createGame: vi.fn(() => ({ destroy: vi.fn() })),
   saveGame,
+  listSaves: () => [null, null, null],
+  loadGame: () => null,
   canSaveGame,
 }))
 
@@ -48,6 +50,7 @@ describe('GameCanvas', () => {
     render(<GameCanvas onBackToMenu={vi.fn()} onRestart={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /保存游戏/i }))
+    fireEvent.click(screen.getByRole('button', { name: '存档 1' }))
 
     expect(saveGame).toHaveBeenCalledWith(0, gameStore.getState().state)
     expect(screen.getByText('已保存')).toBeVisible()
@@ -94,6 +97,7 @@ describe('GameCanvas', () => {
     const back = vi.fn()
     render(<GameCanvas onBackToMenu={back} onRestart={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '保存游戏' }))
+    fireEvent.click(screen.getByRole('button', { name: '存档 1' }))
     act(() => dispatch({ type: 'SET_POSITION', position: { x: 7, y: 6 } }))
     fireEvent.click(screen.getByRole('button', { name: '返回主菜单' }))
 
@@ -114,9 +118,10 @@ describe('GameCanvas', () => {
     saveGame.mockReturnValueOnce(false)
     const saveAndBack = screen.getByRole('button', { name: '保存并返回' })
     fireEvent.click(saveAndBack)
+    fireEvent.click(screen.getByRole('button', { name: '存档 1' }))
     expect(screen.getByRole('alert')).toHaveTextContent('没有保存成功')
     expect(back).not.toHaveBeenCalled()
-    fireEvent.click(saveAndBack)
+    fireEvent.click(screen.getByRole('button', { name: '存档 1' }))
     expect(saveGame).toHaveBeenLastCalledWith(0, gameStore.getState().state)
     expect(back).toHaveBeenCalledOnce()
   })
@@ -130,6 +135,7 @@ describe('GameCanvas', () => {
     expect(saveGame).not.toHaveBeenCalled()
     expect(back).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: '保存游戏' }))
+    fireEvent.click(screen.getByRole('button', { name: '存档 1' }))
     fireEvent.click(screen.getByRole('button', { name: '返回主菜单' }))
     expect(back).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('dialog', { name: '有未保存的进度' })).toBeNull()

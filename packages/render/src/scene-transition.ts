@@ -160,6 +160,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryMove(direction: Direction, fromPath = false) {
+    if (this.game?.canvas?.closest('.game-screen')?.querySelector('.leave-dialog[open]')) {
+      this.cancelPath()
+      return
+    }
     if (this.routePrompt?.isOpen) return
     if (this.gameLoop?.panelBlocksBoard) {
       this.cancelPath()
@@ -280,6 +284,10 @@ export class GameScene extends Phaser.Scene {
 
   private runNextPathStep() {
     this.pathTimer = null
+    if (this.game?.canvas?.closest('.game-screen')?.querySelector('.leave-dialog[open]')) {
+      this.cancelPath()
+      return
+    }
     const step = this.pathQueue.shift()
     if (!step || !this.currentFloor) {
       this.clearPathGuide()

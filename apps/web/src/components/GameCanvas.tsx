@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
-import { canSaveGame, createGame, saveGame } from '@modern-mota/render'
+import {
+  canSaveGame,
+  createGame,
+  listSaves,
+  loadGame,
+  saveGame,
+  type SaveSlot,
+} from '@modern-mota/render'
 import { eventMachine, gameStore, type Direction, type GameState } from '@modern-mota/core'
+import { SaveSlotsDialog } from './SaveSlotsDialog'
 import { useGameState } from './useGameState'
 import '../styles/leave-dialog.css'
 
@@ -28,7 +36,10 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
     repeat: ReturnType<typeof setInterval> | null
   } | null>(null)
   const [saveNotice, setSaveNotice] = useState<string | null>(null)
-  const [leaveNotice, setLeaveNotice] = useState<string | null>(null)
+  const [savePicker, setSavePicker] = useState<{
+    leave: boolean
+    slots: (SaveSlot | null)[]
+  } | null>(null)
   const gameState = useGameState()
   const savedProgressRef = useRef<string | null>(null)
   if (savedProgressRef.current === null) savedProgressRef.current = progressSnapshot(gameState)
@@ -88,13 +99,18 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
     moveHoldRef.current = { delay, repeat: null }
   }
 
-  const saveCurrentGame = () => {
+  const saveCurrentGame = (id: number, expected?: SaveSlot | null) => {
     const current = gameStore.getState().state
     if (!canSaveGame(current, eventMachine.getState())) {
       setSaveNotice(current.ui.modal ? '请结束当前对话后再保存' : '当前状态无法保存，请稍后再试')
       return false
     }
-    const saved = saveGame(0, current)
+    const previous = loadGame(id)
+    if ((previous?.timestamp ?? null) !== (expected?.timestamp ?? null)) {
+      setSavePicker((old) => old && { ...old, slots: listSaves() })
+      return false
+    }
+    const saved = saveGame(id, current)
     if (saved) savedProgressRef.current = progressSnapshot(current)
     setSaveNotice(saved ? '已保存' : '保存失败')
     return saved
@@ -110,17 +126,13 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
       return
     }
     stopMoveHold()
-    setLeaveNotice(null)
     leaveDialogRef.current?.showModal()
   }
 
-  const saveAndLeave = () => {
-    if (!saveCurrentGame()) {
-      setLeaveNotice('没有保存成功。请留在游戏中，稍后再试。')
-      return
-    }
+  const openSavePicker = (leave = false) => {
+    stopMoveHold()
     leaveDialogRef.current?.close()
-    onBackToMenu()
+    setSavePicker({ leave, slots: listSaves() })
   }
 
   const saveAllowed = canSaveGame(gameState, eventMachine.getState())
@@ -193,7 +205,7 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
         <button
           className="save-btn"
           aria-label="保存游戏"
-          onClick={saveCurrentGame}
+          onClick={() => openSavePicker()}
           disabled={!saveAllowed}
           title={saveAllowed ? '保存当前进度' : '请结束当前对话或战斗后再保存'}
         >
@@ -214,12 +226,11 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
             ? '现在返回会丢失上次保存之后的进度。'
             : '请先结束当前对话或战斗，再保存进度。直接返回会丢失本次未保存的进度。'}
         </p>
-        {leaveNotice && <p role="alert">{leaveNotice}</p>}
         <div className="leave-dialog__actions">
           <button type="button" autoFocus onClick={() => leaveDialogRef.current?.close()}>
             继续游戏
           </button>
-          <button type="button" disabled={!saveAllowed} onClick={saveAndLeave}>
+          <button type="button" disabled={!saveAllowed} onClick={() => openSavePicker(true)}>
             保存并返回
           </button>
           <button
@@ -233,6 +244,20 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
           </button>
         </div>
       </dialog>
+      {savePicker && (
+        <SaveSlotsDialog
+          mode="save"
+          slots={savePicker.slots}
+          onClose={() => setSavePicker(null)}
+          onSelect={(id, expected) => {
+            if (!saveCurrentGame(id, expected)) return false
+            const { leave } = savePicker
+            setSavePicker(null)
+            if (leave) onBackToMenu()
+            return true
+          }}
+        />
+      )}
       {gameState.hero.hp <= 0 && (
         <div
           className="death-overlay"

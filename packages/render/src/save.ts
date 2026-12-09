@@ -117,7 +117,7 @@ function sanitizeState(raw: unknown): GameState | null {
 }
 
 export function saveGame(slotId: number, state: GameState): boolean {
-  if (slotId < 0 || slotId >= MAX_SAVE_SLOTS) return false
+  if (!Number.isInteger(slotId) || slotId < 0 || slotId >= MAX_SAVE_SLOTS) return false
   const data = sanitizeState(state)
   if (!data) return false
   try {
@@ -137,7 +137,7 @@ export function saveGame(slotId: number, state: GameState): boolean {
 }
 
 export function loadGame(slotId: number): SaveSlot | null {
-  if (slotId < 0 || slotId >= MAX_SAVE_SLOTS) return null
+  if (!Number.isInteger(slotId) || slotId < 0 || slotId >= MAX_SAVE_SLOTS) return null
   try {
     const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slotId}`)
     if (!raw) return null
@@ -146,7 +146,7 @@ export function loadGame(slotId: number): SaveSlot | null {
     if (!sanitized) return null
     const data = repairLegacyGateOverrides(sanitized)
     return {
-      id: typeof parsed.id === 'number' ? parsed.id : slotId,
+      id: slotId,
       timestamp: typeof parsed.timestamp === 'number' ? parsed.timestamp : 0,
       version: SAVE_VERSION,
       floorId: data.floorId,
@@ -159,7 +159,7 @@ export function loadGame(slotId: number): SaveSlot | null {
 }
 
 export function deleteSave(slotId: number): boolean {
-  if (slotId < 0 || slotId >= MAX_SAVE_SLOTS) return false
+  if (!Number.isInteger(slotId) || slotId < 0 || slotId >= MAX_SAVE_SLOTS) return false
   try {
     localStorage.removeItem(`${SAVE_KEY_PREFIX}${slotId}`)
     return true
