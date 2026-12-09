@@ -1188,3 +1188,35 @@ test('desktop character panel scrolls to all equipment at a short viewport', asy
   await page.getByRole('button', { name: '道具', exact: true }).click()
   await expect(page.locator('.mota-bag__keys')).toBeVisible()
 })
+
+test('narrow portrait keeps the backpack clear of the floor title and save button', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-pixel-7')
+  await page.setViewportSize({ width: 320, height: 568 })
+  await startGame(page)
+  await saveFirstSlot(page)
+  await page.evaluate(() => {
+    const key = 'modern-mota-save-0'
+    const save = JSON.parse(localStorage.getItem(key)!)
+    save.floorId = save.data.floorId = 'Dark2'
+    save.data.position = { x: 7, y: 13 }
+    localStorage.setItem(key, JSON.stringify(save))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /继续游戏/ }).tap()
+  const bag = page.getByRole('button', { name: '打开勇者行囊' })
+  const save = page.getByRole('button', { name: '保存游戏' })
+  const title = page.locator('.mota-floor-name')
+  await expect(title).toContainText('黑暗地带')
+  const [b, s, t] = await Promise.all([bag.boundingBox(), save.boundingBox(), title.boundingBox()])
+  if (!b || !s || !t) throw new Error('Expected a visible bag, save button and floor name')
+  expect(b.height).toBeGreaterThanOrEqual(44)
+  expect(b.y + b.height).toBeLessThanOrEqual(t.y)
+  expect(s.x + s.width).toBeLessThan(b.x)
+  await bag.tap()
+  await expect(page.getByRole('button', { name: '关闭行囊' })).toBeVisible()
+  await page.getByRole('button', { name: '关闭行囊' }).tap()
+  await save.tap()
+  await expect(page.getByRole('dialog', { name: '选择存档位' })).toBeVisible()
+})
