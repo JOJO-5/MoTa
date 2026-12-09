@@ -9,7 +9,7 @@ import {
   type SaveSlot,
 } from '@modern-mota/render'
 import { eventMachine, gameStore, type Direction, type GameState } from '@modern-mota/core'
-import { SaveSlotsDialog } from './SaveSlotsDialog'
+import { SaveSlotsDialog, type RunAssist } from './SaveSlotsDialog'
 import { useGameState } from './useGameState'
 import '../styles/leave-dialog.css'
 
@@ -135,6 +135,24 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
     setSavePicker({ leave, slots: listSaves() })
   }
 
+  const grantRunAssist = (resource: RunAssist) => {
+    const current = gameStore.getState().state
+    if (!canSaveGame(current, eventMachine.getState())) return false
+    const { hero } = current
+    if (resource === 'keys') {
+      const keys = { ...hero.keys }
+      for (const key of ['yellowKey', 'blueKey', 'redKey', 'greenKey'] as const) {
+        keys[key] = (keys[key] ?? 0) + 3
+      }
+      gameStore.getState().dispatch({ type: 'SET_HERO', hero: { keys } })
+    } else {
+      gameStore
+        .getState()
+        .dispatch({ type: 'SET_HERO', hero: { [resource]: hero[resource] + 100 } })
+    }
+    return true
+  }
+
   const saveAllowed = canSaveGame(gameState, eventMachine.getState())
   const displayedSaveNotice = saveAllowed
     ? saveNotice === '已保存' && progressSnapshot(gameState) !== savedProgressRef.current
@@ -249,6 +267,7 @@ export function GameCanvas({ onBackToMenu, onRestart }: Props) {
           mode="save"
           slots={savePicker.slots}
           onClose={() => setSavePicker(null)}
+          onGrantAssist={savePicker.leave ? undefined : grantRunAssist}
           onSelect={(id, expected) => {
             if (!saveCurrentGame(id, expected)) return false
             const { leave } = savePicker
